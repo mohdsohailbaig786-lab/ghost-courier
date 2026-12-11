@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost Courier</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <h1>Ghost Courier</h1>
+
+    <header class="hud">
+      <div class="hud-row">
+        <strong id="level">Level 1</strong>
+        <span id="clock">Time left: 90 s</span>
+      </div>
+      <div id="to-deliver" class="hud-line">To deliver:</div>
+      <div id="delivered" class="hud-line">Delivered: none</div>
+    </header>
+
+    <canvas id="view" width="640" height="400" aria-label="Your view of the house"></canvas>
+
+    <section id="overlay" class="panel" hidden>
+      <p id="overlay-text" aria-live="polite"></p>
+      <button id="overlay-btn" type="button">Start now</button>
+    </section>
+
+    <div class="controls" aria-label="Controls">
+      <button type="button" data-hold="left">Turn left<small>hold to keep turning</small></button>
+      <button type="button" data-action="forward">Walk forward</button>
+      <button type="button" data-action="drop">Drop parcel</button>
+      <button type="button" data-hold="right">Turn right<small>hold to keep turning</small></button>
+    </div>
+
+    <p class="help">
+      Keyboard: Left/Right or A/D turn, Up or W walk, Down or S turn around,
+      Space or E drop the parcel, R restart the level.
+    </p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
