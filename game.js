@@ -29,6 +29,16 @@
   var SCORE = { DELIVERY: 100, WRONG: 50, PER_SECOND: 10, CLEAN: 200 };
   var HIGH_SCORE_KEY = 'ghostCourier.highScore';
   var MUTE_KEY = 'ghostCourier.muted';
+  var BADGE_KEY = 'ghostCourier.badges';
+  var RUSH_BEST_KEY = 'ghostCourier.rushBest';
+  // Badges are earned once each and kept in this browser. The text is what the start screen shows.
+  var BADGES = [
+    { id: 'first-win', name: 'First delivery', how: 'finish any level' },
+    { id: 'clean-win', name: 'Clean hands', how: 'finish a level with no wrong drops' },
+    { id: 'three-stars', name: 'Three stars', how: 'get three stars on any level' },
+    { id: 'daily-win', name: "Today's courier", how: "finish Today's house" },
+    { id: 'house-five', name: 'House master', how: 'finish the fifth level' }
+  ];
   var HINT_COST = 5; // seconds taken from the clock by a hint (one hint per level)
   var DOOR_NAMES = ['in front of you', 'on your right', 'behind you', 'on your left'];
 
@@ -114,9 +124,10 @@
     return !lock || lock.keyHeld;
   }
 
-  function startLevel(index, rng) {
+  // custom: a Rush house from rushHouse(index). Without it the level is LEVELS[index].
+  function startLevel(index, rng, custom) {
     rng = rng || Math.random;
-    var cfg = LEVELS[index];
+    var cfg = custom || LEVELS[index];
     var size = cfg.size;
     var count = size * size;
     var centre = centreOf(size);
@@ -144,7 +155,9 @@
     return {
       levelIndex: index,
       levelName: cfg.name,
-      isLast: index === LEVELS.length - 1,
+      rush: !!custom,                              // true for a Rush house
+      isLast: !custom && index === LEVELS.length - 1,
+      levelTime: cfg.time,                         // the full clock of this house
       size: size,
       centre: centre,
       layout: layout,
@@ -325,10 +338,9 @@
   // Stars: 1 for finishing, 1 more for no wrong drops, 1 more for at least a third of the time left.
   function starsFor(state) {
     if (state.status !== 'won') return 0;
-    var cfg = LEVELS[state.levelIndex];
     var stars = 1;
     if (state.penalties === 0) stars++;
-    if (state.timeLeft >= cfg.time / 3) stars++;
+    if (state.timeLeft >= state.levelTime / 3) stars++;
     return stars;
   }
 
@@ -522,6 +534,139 @@
     return gained;
   }
 
+  // ---------- badges, Rush and sharing (pure, testable) ----------
+
+  // A stored score under any key: the larger of the stored value and score wins.
+  function readKeptScore(store, key) {
+    try {
+      var v = parseInt(store.getItem(key), 10);
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function keepBestScore(store, key, score) {
+    var best = readKeptScore(store, key);
+    if (score > best) {
+      try {
+        store.setItem(key, String(score));
+      } catch (e) {
+        // storage blocked or full: the best is still kept for this visit
+      }
+      best = score;
+    }
+    return best;
+  }
+
+  // The badge ids saved in storage, in the order of BADGES. Unknown ids are dropped.
+  function readBadges(store) {
+    try {
+      var list = JSON.parse(store.getItem(BADGE_KEY) || '[]');
+      if (!Array.isArray(list)) return [];
+      return BADGES.map(function (b) { return b.id; }).filter(function (id) { return list.indexOf(id) >= 0; });
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // The badges a finished level earns. Rush houses earn none: Rush has its own best.
+  function badgesEarned(state, daily) {
+    if (state.status !== 'won' || state.rush) return [];
+    var ids = ['first-win'];
+    if (state.penalties === 0) ids.push('clean-win');
+    if (starsFor(state) === 3) ids.push('three-stars');
+    if (daily) ids.push('daily-win');
+    if (state.levelIndex === LEVELS.length - 1) ids.push('house-five');
+    return ids;
+  }
+
+  // Call once per finished level. Saves the badges it earns for the first time and
+  // returns those new ids, so each badge is announced only once.
+  function awardBadges(store, state, daily) {
+    var have = readBadges(store);
+    var fresh = badgesEarned(state, daily).filter(function (id) { return have.indexOf(id) < 0; });
+    if (fresh.length) {
+      try {
+        store.setItem(BADGE_KEY, JSON.stringify(have.concat(fresh)));
+      } catch (e) {
+        // storage blocked: the badge is still announced for this win
+      }
+    }
+    return fresh;
+  }
+
+  // Rush house n (0 is the first house). Each house is harder than the one before:
+  // more addresses, a shorter clock, faster swaps, then a bigger house and locks and
+  // a fragile parcel. The clock and the swap rate stop at their floors.
+  function rushHouse(n) {
+    var size = n < 3 ? 3 : (n < 7 ? 4 : 5);
+    var cap = Math.floor(size * size / 2);
+    var time = Math.max(30, 90 - 6 * n);
+    var every = Math.max(2, 8 - 0.5 * n);
+    return {
+      name: 'Rush house ' + (n + 1),
+      size: size,
+      addresses: Math.min(3 + n, cap),
+      time: time,
+      shuffleEvery: every,
+      study: n === 0 ? 0 : Math.max(3, 10 - n),
+      tutorial: false,
+      locks: n < 2 ? 0 : (n < 5 ? 1 : 2),
+      fragile: n >= 3,
+      news: 'Endless Rush. ' + Math.min(3 + n, cap) + ' addresses, ' + time + ' seconds, rooms swap every ' +
+        every + ' s. One house lost ends the run.'
+    };
+  }
+
+  // A Rush run: houses cleared so far, the points of the run, and the best Rush so far.
+  function newRush(store) {
+    return { cleared: 0, total: 0, best: readRushBest(store), newBest: false, over: false };
+  }
+
+  function readRushBest(store) {
+    return readKeptScore(store, RUSH_BEST_KEY);
+  }
+
+  function saveRushBest(store, score) {
+    return keepBestScore(store, RUSH_BEST_KEY, score);
+  }
+
+  // Call once when a Rush house ends. A win adds its points and moves on. The first
+  // lost house ends the run and saves the best Rush score. Returns 'next', 'over' or 'none'.
+  function recordRush(run, state, store) {
+    if (state.rushRecorded) return 'none';
+    if (state.status === 'won') {
+      state.rushRecorded = true;
+      run.total += levelScore(state);
+      run.cleared += 1;
+      return 'next';
+    }
+    if (state.status === 'lost' && !run.over) {
+      state.rushRecorded = true;
+      run.over = true;
+      run.newBest = run.total > run.best;
+      run.best = Math.max(run.best, saveRushBest(store, run.total));
+      return 'over';
+    }
+    return 'none';
+  }
+
+  // The text for the Share button. info.mode is 'level' or 'rush'. Short, one line.
+  function shareText(info) {
+    var tail = info.day ? ' (' + info.day + ')' : '';
+    if (info.mode === 'rush') {
+      return 'Ghost Courier Rush: ' + info.houses + (info.houses === 1 ? ' house' : ' houses') +
+        ' cleared, score ' + info.score + tail + '.';
+    }
+    var name = info.daily ? "Ghost Courier, Today's house" : 'Ghost Courier';
+    if (info.last) {
+      return name + ': all ' + info.levels + ' levels done, ' + info.stars + ' of ' + info.maxStars +
+        ' stars, score ' + info.score + tail + '.';
+    }
+    return name + ': level ' + info.level + ' done, ' + info.stars + ' of 3 stars, score ' + info.score + tail + '.';
+  }
+
   function readMuted(store) {
     try {
       return store.getItem(MUTE_KEY) === '1';
@@ -638,7 +783,19 @@
     SOUND_PLANS: SOUND_PLANS,
     HIGH_SCORE_KEY: HIGH_SCORE_KEY,
     MUTE_KEY: MUTE_KEY,
+    BADGE_KEY: BADGE_KEY,
+    RUSH_BEST_KEY: RUSH_BEST_KEY,
+    BADGES: BADGES,
     HINT_COST: HINT_COST,
+    readBadges: readBadges,
+    badgesEarned: badgesEarned,
+    awardBadges: awardBadges,
+    rushHouse: rushHouse,
+    newRush: newRush,
+    recordRush: recordRush,
+    readRushBest: readRushBest,
+    saveRushBest: saveRushBest,
+    shareText: shareText,
     lockAt: lockAt,
     levelScore: levelScore,
     speedBonus: speedBonus,
@@ -741,7 +898,14 @@
       restartBtn: byId('restart-btn'),
       pauseBtn: byId('pause-btn'),
       hintBtn: byId('hint-btn'),
-      dailyBtn: byId('daily-btn')
+      dailyBtn: byId('daily-btn'),
+      badgeLine: byId('badge-line'),
+      rushBtn: byId('rush-btn'),
+      rushExit: byId('rush-exit'),
+      shareBtn: byId('share-btn'),
+      shareBox: byId('share-box'),
+      shareText: byId('share-text'),
+      announce: byId('announce')
     };
     var hotButtons = {
       left: document.querySelector('[data-hold="left"]'),
@@ -758,6 +922,10 @@
     var last = null;
     var helpOpen = false;
     var recordedState = null;
+    var pendingBadges = null;   // badges earned by the win just recorded, announced after this frame's events
+    var shareOpen = false;      // the fallback box with the share text is showing
+    var shareLine = '';
+    var rushRun = null;         // the current Rush run, or null when playing the normal levels
     var stars = [];
     var fx = { flash: null, toast: null, walkT: -1e9, turnT: -1e9, tutDoneUntil: 0, hint: null };
     var lastAria = '';
@@ -772,14 +940,50 @@
         swapRng = streams.swap;
       }
       if (fx) fx.hint = null;
+      shareOpen = false;
       return api.startLevel(index, layoutRng);
+    }
+
+    // A Rush house n (0 is the first). Rush houses are random, not seeded. Their
+    // config comes from the rules, so LEVELS is never indexed past its five entries.
+    function newRushHouse(n) {
+      swapRng = Math.random;
+      if (fx) fx.hint = null;
+      shareOpen = false;
+      return api.startLevel(n, Math.random, api.rushHouse(n));
+    }
+
+    // The config of the house being played: a level from LEVELS, or a Rush house.
+    function cfgOf(s) {
+      return s.rush ? api.rushHouse(s.levelIndex) : LEVELS[s.levelIndex];
     }
 
     // Today's house, from the start screen of level 1.
     function startDaily() {
-      if (state.status !== 'study' || state.levelIndex !== 0) return;
+      if (state.status !== 'study' || state.levelIndex !== 0 || state.rush) return;
       runMode.daily = true;
       runMode.day = api.dayKey(new Date());
+      state = newLevel(0);
+    }
+
+    // Rush, from the start screen of level 1. One Rush run at a time.
+    function startRushAgain() {
+      runMode.daily = false;
+      rushRun = api.newRush(store);
+      rushBest = rushRun.best;
+      state = newRushHouse(0);
+    }
+    function startRush() {
+      if (state.status !== 'study' || state.levelIndex !== 0 || state.rush) return;
+      startRushAgain();
+    }
+
+    // Leaves Rush after a lost house and goes back to a fresh game from level 1.
+    function leaveRush() {
+      rushRun = null;
+      runMode.daily = false;
+      run = api.newRun(store);
+      stars = [];
       state = newLevel(0);
     }
     state = newLevel(0);
@@ -788,6 +992,8 @@
     var store = null;
     try { store = window.localStorage; } catch (e) { store = null; }
     var run = api.newRun(store);
+    var badgeIds = api.readBadges(store);    // cached, so the start screen does not read storage every frame
+    var rushBest = api.readRushBest(store);
 
     function makeAudioContext() {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -825,7 +1031,30 @@
 
     // Points of the whole game so far. A won level is already in run.total.
     function scoreNow() {
-      return state.status === 'won' ? run.total : run.total + api.levelScore(state);
+      var base = state.rush ? rushRun.total : run.total;
+      return state.status === 'won' ? base : base + api.levelScore(state);
+    }
+
+    // The line under the start-screen buttons: badges earned so far.
+    function badgeSummary() {
+      if (!badgeIds.length) return 'Badges: none yet. Finish a level to earn your first.';
+      var names = api.BADGES.filter(function (b) { return badgeIds.indexOf(b.id) >= 0; })
+        .map(function (b) { return b.name; });
+      return 'Badges (' + badgeIds.length + ' of ' + api.BADGES.length + '): ' + names.join(', ') + '.';
+    }
+
+    // The text for the Share button: a level, all five levels, or a Rush run.
+    function shareLineNow() {
+      var day = api.dayKey(new Date());
+      if (state.rush) {
+        return api.shareText({ mode: 'rush', houses: rushRun.cleared, score: rushRun.total, day: day });
+      }
+      if (state.isLast) {
+        return api.shareText({ mode: 'level', daily: runMode.daily, last: true, levels: LEVELS.length,
+          stars: totalStars(), maxStars: LEVELS.length * 3, score: run.total, day: day });
+      }
+      return api.shareText({ mode: 'level', daily: runMode.daily, level: state.levelIndex + 1,
+        stars: api.starsFor(state), score: run.total, day: day });
     }
 
     function setText(node, text) {
@@ -851,6 +1080,10 @@
     function primary() {
       if (state.status === 'study') {
         api.startNow(state);
+      } else if (state.rush && state.status === 'won') {
+        state = newRushHouse(state.levelIndex + 1);
+      } else if (state.rush && state.status === 'lost') {
+        startRushAgain();
       } else if (state.status === 'won') {
         if (state.isLast) {
           stars = [];
@@ -888,7 +1121,9 @@
       }
       if (helpOpen) return; // the game is paused while the help panel is open
       if (a === 'restart') {
-        state = newLevel(state.levelIndex);
+        // After a Rush house has ended, restart means the next step, never a replay (no double count).
+        if (state.rush && state.status !== 'playing' && state.status !== 'study') primary();
+        else state = state.rush ? newRushHouse(state.levelIndex) : newLevel(state.levelIndex);
         return;
       }
       if (a === 'pause') {
@@ -985,6 +1220,35 @@
       el.dailyBtn.blur();
       if (!helpOpen) startDaily();
     });
+    el.rushBtn.addEventListener('click', function () {
+      el.rushBtn.blur();
+      if (!helpOpen) startRush();
+    });
+    el.rushExit.addEventListener('click', function () {
+      el.rushExit.blur();
+      if (!helpOpen) leaveRush();
+    });
+
+    // Copies the share line. Without clipboard access (or if it is refused) a box shows the text.
+    el.shareBtn.addEventListener('click', function () {
+      el.shareBtn.blur();
+      shareLine = shareLineNow();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareLine).then(function () {
+          toast('Copied to the clipboard.', GOOD, performance.now());
+        }, function () { showShareBox(); });
+      } else {
+        showShareBox();
+      }
+    });
+    function showShareBox() {
+      shareOpen = true;
+      el.shareText.value = shareLine;
+      el.shareBox.hidden = false;
+      toast('Copy is not available here. Select the text in the box and copy it.', WARN, performance.now());
+      el.shareText.focus();
+      el.shareText.select();
+    }
     el.tutSkip.addEventListener('click', function () {
       el.tutSkip.blur();
       api.skipTutorial(state);
@@ -999,13 +1263,16 @@
     }
 
     function refreshHud() {
-      var cfg = LEVELS[state.levelIndex];
-      setText(el.level, cfg.name + ' of ' + LEVELS.length + (state.status === 'study' ? ' - look at the plan' : ''));
+      var cfg = cfgOf(state);
+      var label = state.rush ? cfg.name + ' (Rush, endless)' : cfg.name + ' of ' + LEVELS.length;
+      setText(el.level, label + (state.status === 'study' ? ' - look at the plan' : ''));
       setText(el.clock, state.tutorialStep > 0 ? 'Clock paused while you learn' : 'Time left: ' + Math.ceil(state.timeLeft) + ' s');
       setText(el.toDo, 'To deliver: ' + list(state.remaining));
       setText(el.done, 'Delivered: ' + list(state.delivered) +
         (state.penalties ? '   Wrong drops: ' + state.penalties : ''));
-      setText(el.score, 'Score: ' + scoreNow() + '   High score: ' + run.best);
+      setText(el.score, state.rush
+        ? 'Score: ' + scoreNow() + '   Best Rush: ' + rushBest
+        : 'Score: ' + scoreNow() + '   High score: ' + run.best);
       var extra = [];
       state.locks.forEach(function (lock) {
         var what = lock.open ? 'open'
@@ -1059,13 +1326,24 @@
     }
 
     function refreshPanel() {
-      var cfg = LEVELS[state.levelIndex];
+      var cfg = cfgOf(state);
       var title = '';
       var text = '';
       var btn = '';
       var starText = '';
-      var dailyOn = state.status === 'study' && state.levelIndex === 0;
-      el.dailyBtn.hidden = !dailyOn;
+      var startScreen = state.status === 'study' && state.levelIndex === 0 && !state.rush;
+      var canShare = (state.status === 'won' && !state.rush) || (state.status === 'lost' && state.rush);
+      el.dailyBtn.hidden = !startScreen;
+      el.rushBtn.hidden = !startScreen;
+      el.badgeLine.hidden = !startScreen;
+      if (startScreen) {
+        setText(el.badgeLine, badgeSummary());
+        setText(el.rushBtn, 'Rush mode: endless, one lost house ends it. Best: ' + rushBest);
+      }
+      el.rushExit.hidden = !(state.rush && state.status === 'lost');
+      el.shareBtn.hidden = !canShare;
+      el.shareBox.hidden = !(canShare && shareOpen);
+      if (el.shareText.value !== shareLine) el.shareText.value = shareLine;
       if (state.paused && state.status === 'playing') {
         title = 'Paused';
         text = 'The clock and the rooms are stopped. Press P, or tap Resume, to carry on.';
@@ -1078,6 +1356,21 @@
           ? ' Starting in ' + Math.ceil(state.studyLeft) + ' s.'
           : ' Press the button when you are ready.';
         btn = cfg.tutorial ? 'Start the guided round' : 'Start now';
+      } else if (state.status === 'won' && state.rush) {
+        var rushBonus = api.speedBonus(state);
+        title = 'House ' + (state.levelIndex + 1) + ' cleared!';
+        text = 'All parcels delivered. Time left: ' + Math.max(0, Math.floor(state.timeLeft)) + ' s.' +
+          (rushBonus ? ' Speed bonus: +' + rushBonus + ' points.' : ' Speed bonus: none.') +
+          ' Rush so far: ' + rushRun.cleared + (rushRun.cleared === 1 ? ' house' : ' houses') +
+          ', score ' + rushRun.total + '. The next house is bigger and has less time.';
+        btn = 'Next house';
+      } else if (state.status === 'lost' && state.rush) {
+        title = 'Rush over';
+        text = (state.endReason === 'broken' ? 'A wrong drop breaks a fragile parcel. ' : 'Out of time. ') +
+          'Still to deliver: ' + list(state.remaining) + '. Houses cleared: ' + rushRun.cleared +
+          '. Rush score: ' + rushRun.total + '. Best Rush: ' + rushRun.best + '.' +
+          (rushRun.newBest ? ' New best Rush!' : '');
+        btn = 'Try Rush again';
       } else if (state.status === 'won') {
         var bonus = api.speedBonus(state);
         var bonusLine = bonus
@@ -1436,6 +1729,8 @@
 
     function toast(text, color, now) {
       fx.toast = { text: text, color: color, t0: now, dur: 2400 };
+      // screen readers hear the same line (the canvas itself is not read out)
+      if (el.announce) setText(el.announce, text);
     }
 
     function handleEvents(now) {
@@ -1499,13 +1794,32 @@
       last = now;
       if (helpOpen) dt = 0;
       api.tick(state, dt, swapRng);
-      if (state.status === 'won' && recordedState !== state) {
+      if ((state.status === 'won' || state.status === 'lost') && recordedState !== state) {
         recordedState = state;
-        stars[state.levelIndex] = api.starsFor(state);
-        api.recordWin(run, state, store);
-        sound.play('fanfare');
+        if (state.rush) {
+          // a Rush house counts once: a win adds its points, the first loss ends the run
+          api.recordRush(rushRun, state, store);
+          rushBest = rushRun.best;
+          if (state.status === 'won') sound.play('fanfare');
+        } else if (state.status === 'won') {
+          stars[state.levelIndex] = api.starsFor(state);
+          api.recordWin(run, state, store);
+          var fresh = api.awardBadges(store, state, runMode.daily);
+          if (fresh.length) {
+            badgeIds = api.readBadges(store);
+            pendingBadges = fresh;
+          }
+          sound.play('fanfare');
+        }
       }
       handleEvents(now);
+      if (pendingBadges) {
+        // after the events, so the "Delivered" line of the last drop does not hide it
+        var names = api.BADGES.filter(function (b) { return pendingBadges.indexOf(b.id) >= 0; })
+          .map(function (b) { return b.name; });
+        toast('Badge earned: ' + names.join(', '), GOOD, now);
+        pendingBadges = null;
+      }
       refreshHud();
       refreshHint(now);
       refreshTutorial(now);

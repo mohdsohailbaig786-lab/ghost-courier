@@ -38,9 +38,18 @@
       <p id="overlay-title" class="overlay-title"></p>
       <p id="overlay-text" aria-live="polite"></p>
       <p id="overlay-stars" class="stars" hidden></p>
+      <p id="badge-line" class="badge-line" hidden></p>
       <button id="overlay-btn" type="button">Start now</button>
+      <button id="share-btn" class="share" type="button" hidden>Share</button>
+      <div id="share-box" class="share-box" hidden>
+        <label for="share-text">Copy this text to share it:</label>
+        <textarea id="share-text" readonly rows="2"></textarea>
+      </div>
       <button id="daily-btn" class="daily" type="button" hidden>Today's house</button>
+      <button id="rush-btn" class="daily" type="button" hidden>Rush mode</button>
+      <button id="rush-exit" class="daily" type="button" hidden>Back to the levels</button>
     </section>
+    <p id="announce" class="sr-only" aria-live="polite"></p>
 
     <div class="controls" aria-label="Controls">
       <button type="button" data-hold="left">Turn left<small>hold to keep turning</small></button>
@@ -69,6 +78,11 @@
         <li>Pause with the Pause button or the P key. The clock stops and the rooms stop swapping until you resume.</li>
         <li>Hint: once per level, the Hint button shows the room and the door to head to next. It costs 5 seconds of the clock.</li>
         <li>Today's house: from the start screen, play the same house layouts as everyone else today. The random game is still there.</li>
+        <li>Rush mode: from the start screen, an endless run. Each house has more addresses, less time and faster swaps.
+          The first house you lose ends the run. Your best Rush score is saved in this browser.</li>
+        <li>Badges: five badges are saved in this browser, each earned once. First delivery, Clean hands (a level with no wrong drops),
+          Three stars, Today's courier (today's house), and House master (the fifth level). A message shows when you earn one.</li>
+        <li>Share: on the end of a level, or at the end of a Rush run, the Share button copies a short line with your score, stars and the date.</li>
         <li>Level 1 has a guided round that waits for each step. Level 2 adds more addresses. Level 3 has a locked room: find the key first.
           Level 4 is a 4 by 4 house with a fragile parcel: a wrong drop ends the level.
           Level 5 has two locked rooms, each with its own key, and a shorter clock.</li>

@@ -27,6 +27,49 @@ levels, and the order the rooms swap in, come from the date on your device (for
 example 2026-12-11). Tomorrow brings a new house. The normal random game is still
 there: start it with the usual button, and each game is different.
 
+## Rush mode
+
+The start screen has a **Rush mode** button. Rush is an endless run through
+houses that get harder one after another:
+
+- Each house has more addresses (3, then 4, 5 and so on, up to half the rooms).
+- The clock gets shorter, down to 30 seconds.
+- The rooms swap faster, down to every 2 seconds.
+- The house gets bigger: 3 x 3 for houses 1 to 3, 4 x 4 for houses 4 to 7, and
+  5 x 5 from house 8.
+- Locked rooms start at house 3 (one lock) and become two from house 6. The
+  parcel is fragile from house 4 on.
+
+Win a house and the next one starts; its points are added to the run. The first
+house you lose ends the run. The best Rush score is saved in this browser under
+its own key, separate from the normal high score, and the start screen shows it.
+Rush houses do not give badges.
+
+## Badges
+
+Five badges are saved in this browser. Each one is earned once, a message shows
+when you earn it, and the start screen lists the ones you have.
+
+- **First delivery**: finish any level.
+- **Clean hands**: finish a level with no wrong drops.
+- **Three stars**: get three stars on any level.
+- **Today's courier**: finish today's house.
+- **House master**: finish the fifth level.
+
+Clearing the browser's site data removes the badges.
+
+## Share
+
+The end screen of a level, and the end screen of a Rush run, have a **Share**
+button. It copies one short line to the clipboard, with the level or the number
+of Rush houses cleared, the score, the stars (for a level) and the date, for
+example:
+
+> Ghost Courier: level 1 done, 3 of 3 stars, score 1370 (2026-12-11).
+
+If the browser does not allow copying, a box shows the same line, already
+selected, so you can copy it by hand.
+
 ## Pause
 
 Press the **Pause (P)** button or the P key to pause a level. While paused the
@@ -122,6 +165,8 @@ Winning a level takes you to the next one. Finish level 5 to complete the game.
 | Drop the parcel | Space or E | Tap "Drop parcel" |
 | Start, next level, or try again | Space or Enter | Tap the button under the game |
 | Start today's house (start screen) | (none) | "Today's house" button |
+| Start Rush mode (start screen) | (none) | "Rush mode" button |
+| Copy the result line | (none) | "Share" button on the end screen |
 | Pause or resume | P | "Pause" button |
 | Hint (once per level, costs 5 s) | (none) | "Hint" button |
 | Restart the level | R | "Restart level" button |
@@ -152,6 +197,11 @@ The score, high score, mute setting and sound rules are exported the same way
 (`levelScore`, `readHighScore`, `saveHighScore`, `readMuted`, `writeMuted`,
 `createSound`). The sound engine takes a context factory, so a test can check that
 nothing plays before the first tap without a real audio device.
+
+The badge, Rush and Share rules are exported too: `BADGES`, `readBadges`,
+`badgesEarned`, `awardBadges` (these take a storage object, so a test can pass a
+fake one), `rushHouse`, `newRush`, `recordRush`, `readRushBest`, `saveRushBest`,
+and `shareText`.
 
 ## License
 
