@@ -1256,11 +1256,11 @@
 
     // Shows which look and difficulty are picked (aria-pressed for the buttons).
     function markChoices() {
-      var looks = document.querySelectorAll('[data-look]');
+      var looks = document.querySelectorAll('button[data-look]');
       for (var i = 0; i < looks.length; i++) {
         looks[i].setAttribute('aria-pressed', looks[i].getAttribute('data-look') === look ? 'true' : 'false');
       }
-      var levels = document.querySelectorAll('[data-difficulty]');
+      var levels = document.querySelectorAll('button[data-difficulty]');
       for (var j = 0; j < levels.length; j++) {
         levels[j].setAttribute('aria-pressed', levels[j].getAttribute('data-difficulty') === difficulty ? 'true' : 'false');
       }
@@ -1452,13 +1452,13 @@
       if (!helpOpen) leaveRush();
     });
     // The look and difficulty buttons on the start screen. Each one is saved when picked.
-    document.querySelectorAll('[data-look]').forEach(function (btn) {
+    document.querySelectorAll('button[data-look]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         btn.blur();
         if (!helpOpen && onStartScreen()) applyLook(btn.getAttribute('data-look'), true);
       });
     });
-    document.querySelectorAll('[data-difficulty]').forEach(function (btn) {
+    document.querySelectorAll('button[data-difficulty]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         btn.blur();
         setDifficulty(btn.getAttribute('data-difficulty'));
