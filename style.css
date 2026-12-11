@@ -26,6 +26,11 @@ h1 {
   margin: 4px 0 8px;
 }
 
+h2 {
+  font-size: 1.15rem;
+  margin: 0 0 8px;
+}
+
 .hud {
   margin-bottom: 8px;
 }
@@ -69,7 +74,8 @@ canvas {
   line-height: 1.4;
 }
 
-.panel button {
+.panel button,
+.help-panel button {
   min-height: 44px;
   padding: 0 18px;
   font-size: 1rem;
@@ -79,6 +85,48 @@ canvas {
   color: #1a1408;
   font-weight: 600;
   cursor: pointer;
+}
+
+.overlay-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.stars {
+  font-size: 1.6rem;
+  color: #ffd166;
+  letter-spacing: 2px;
+}
+
+.tutorial {
+  border-color: #c9a46a;
+  background: #2a2a2e;
+}
+
+.tut-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.tut-head button.link {
+  background: none;
+  border: 0;
+  color: #c9d1e3;
+  text-decoration: underline;
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.hint {
+  min-height: 1.4em;
+  font-size: 0.95rem;
+  color: #c9d1e3;
+  margin: 6px 0;
 }
 
 .controls {
@@ -101,10 +149,15 @@ canvas {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  transition: box-shadow 0.15s ease;
 }
 
 .controls button:active {
   background: #3c5687;
+}
+
+.controls button.hot {
+  box-shadow: 0 0 0 3px #ffd166, 0 0 18px rgba(255, 209, 102, 0.55);
 }
 
 .controls small {
@@ -115,11 +168,33 @@ canvas {
   margin-top: 2px;
 }
 
-.help {
+.row-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.row-buttons button.secondary {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #39456a;
+  border-radius: 8px;
+  background: #1e2539;
+  color: #e8ecf6;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.help-panel ul {
+  padding-left: 20px;
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.help-panel .keys {
   font-size: 0.85rem;
   color: #aab3c8;
-  line-height: 1.4;
-  margin-top: 12px;
 }
 
 @media (min-width: 600px) {

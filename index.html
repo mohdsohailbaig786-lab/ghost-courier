@@ -17,12 +17,25 @@
       </div>
       <div id="to-deliver" class="hud-line">To deliver:</div>
       <div id="delivered" class="hud-line">Delivered: none</div>
+      <div id="extras" class="hud-line" hidden></div>
     </header>
 
     <canvas id="view" width="640" height="400" aria-label="Your view of the house"></canvas>
 
+    <section id="tutorial" class="panel tutorial" aria-live="polite" hidden>
+      <div class="tut-head">
+        <strong id="tut-step">Step 1 of 3: Look</strong>
+        <button id="tut-skip" class="link" type="button">Skip tutorial</button>
+      </div>
+      <p id="tut-text"></p>
+    </section>
+
+    <p id="hint" class="hint" aria-live="polite"></p>
+
     <section id="overlay" class="panel" hidden>
+      <p id="overlay-title" class="overlay-title"></p>
       <p id="overlay-text" aria-live="polite"></p>
+      <p id="overlay-stars" class="stars" hidden></p>
       <button id="overlay-btn" type="button">Start now</button>
     </section>
 
@@ -33,10 +46,27 @@
       <button type="button" data-hold="right">Turn right<small>hold to keep turning</small></button>
     </div>
 
-    <p class="help">
-      Keyboard: Left/Right or A/D turn, Up or W walk, Down or S turn around,
-      Space or E drop the parcel, R restart the level.
-    </p>
+    <div class="row-buttons">
+      <button id="help-btn" class="secondary" type="button">How to play</button>
+      <button id="restart-btn" class="secondary" type="button">Restart level</button>
+    </div>
+
+    <section id="help" class="panel help-panel" aria-label="How to play" hidden>
+      <h2>How to play</h2>
+      <p>You deliver parcels to the rooms on your list. Each door shows the number of the room behind it.
+        The rooms swap their numbers now and then, but never the room you are in or the one you are facing.</p>
+      <ul>
+        <li>Turn left or right to look at the doors. A door in front glows when you face it.</li>
+        <li>Walk forward through the door in front of you.</li>
+        <li>Drop the parcel when you are in a room on your list. A wrong drop costs 10 seconds.</li>
+        <li>Level 1 has a guided round that waits for each step. Level 2 adds more addresses. Level 3 has a locked room: find the key first.
+          Level 4 is a 4 by 4 house with a fragile parcel: a wrong drop ends the level.</li>
+        <li>The end screen shows time left and up to three stars.</li>
+      </ul>
+      <p class="keys">Keyboard: Left or A turn left, Right or D turn right, Up or W walk forward,
+        Down or S turn around, Space or E drop, R restart, H or Escape close help.</p>
+      <button id="help-close" type="button">Back to the game</button>
+    </section>
   </main>
   <script src="game.js"></script>
 </body>
