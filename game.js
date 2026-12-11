@@ -1069,7 +1069,18 @@
       shareBtn: byId('share-btn'),
       shareBox: byId('share-box'),
       shareText: byId('share-text'),
-      announce: byId('announce')
+      announce: byId('announce'),
+      guideBtn: byId('guide-btn'),
+      guideOpenBtn: byId('guide-open'),
+      guide: byId('guide'),
+      guideCount: byId('guide-count'),
+      guideArt: byId('guide-art'),
+      guideTitle: byId('guide-title'),
+      guideText: byId('guide-text'),
+      guideDots: byId('guide-dots'),
+      guideBack: byId('guide-back'),
+      guideNext: byId('guide-next'),
+      guideClose: byId('guide-close')
     };
     var hotButtons = {
       left: document.querySelector('[data-hold="left"]'),
@@ -1085,6 +1096,9 @@
     var state = null;
     var last = null;
     var helpOpen = false;
+    var guideOpen = false;      // the picture guide is showing
+    var guideFrom = '';         // 'help' or 'start': where Close takes the player back to
+    var guideStep = 0;
     var recordedState = null;
     var pendingBadges = null;   // badges earned by the win just recorded, announced after this frame's events
     var shareOpen = false;      // the fallback box with the share text is showing
@@ -1179,7 +1193,7 @@
     }
 
     function setDifficulty(name) {
-      if (!onStartScreen() || helpOpen) return;
+      if (!onStartScreen() || panelOpen()) return;
       difficulty = api.difficultyOf(name);
       api.writeDifficulty(store, difficulty);
       run = api.newRun(store, difficulty);   // the start screen has no points yet, so this is a fresh run
@@ -1288,6 +1302,271 @@
       return PALETTE[(n - 1) % PALETTE.length];
     }
 
+    // ----- picture guide: ten panels, each a small drawing in inline SVG -----
+    // The drawings use only fixed text and colours (no image files, no network).
+    var G_GOLD = '#c9a46a';
+    var G_GOLD_HI = '#ffd166';
+    var G_INK = '#e8ecf6';
+    var G_MUTED = '#c9d1e3';
+    var G_WALL = '#4b5470';
+    var G_DOOR = '#05060a';
+    var G_FLOOR = '#2b3245';
+    var G_EDGE = '#39456a';
+    var G_CARD = '#1e2539';
+    var G_KEY = '#2a3350';
+    var G_DARK = '#1a1408';
+    var G_SCREEN = '#141826';
+    var G_GREY = '#5a6378';
+    var G_OK_TXT = '#7fd39a';
+    var G_BAD_TXT = '#ff8a8a';
+
+    function gArt(label, inner) {
+      return '<svg viewBox="0 0 320 180" role="img" aria-label="' + label + '">' + inner + '</svg>';
+    }
+    function gRect(x, y, w, h, r, fill, stroke, sw) {
+      return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + (r || 0) +
+        '" fill="' + (fill || 'none') + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + (sw || 2) + '"' : '') + '/>';
+    }
+    function gCircle(cx, cy, r, fill, stroke, sw) {
+      return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + (fill || 'none') + '"' +
+        (stroke ? ' stroke="' + stroke + '" stroke-width="' + (sw || 2) + '"' : '') + '/>';
+    }
+    function gLine(x1, y1, x2, y2, stroke, sw, dash) {
+      return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + stroke +
+        '" stroke-width="' + (sw || 2) + '" stroke-linecap="round"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>';
+    }
+    function gPoly(points, stroke, sw) {
+      return '<polyline points="' + points + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sw || 2) +
+        '" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    function gShape(points, fill) {
+      return '<polygon points="' + points + '" fill="' + fill + '"/>';
+    }
+    function gPath(d, stroke, sw) {
+      return '<path d="' + d + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sw || 2) + '"/>';
+    }
+    function gText(x, y, s, size, fill, weight, anchor) {
+      return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" fill="' + (fill || G_INK) +
+        '" font-weight="' + (weight || 400) + '" text-anchor="' + (anchor || 'middle') + '">' + s + '</text>';
+    }
+    function gKey(label, x, y, w) {
+      return gRect(x, y, w, 26, 5, G_KEY, G_EDGE, 1) + gText(x + w / 2, y + 18, label, 12, G_INK, 700);
+    }
+    function gPhoneBtn(label, x, y) {
+      return gRect(x, y, 38, 36, 6, G_KEY) + gText(x + 19, y + 22, label, 11, G_INK, 600);
+    }
+
+    var GUIDE = [
+      {
+        title: 'The goal',
+        text: 'Deliver the parcel to every address on your list. Do it before the clock runs out.',
+        art: gArt('A list of three rooms next to a clock.',
+          gRect(24, 24, 124, 132, 8, G_CARD, G_EDGE, 1.5) +
+          gText(86, 50, 'Your list', 13, G_GOLD_HI, 700) +
+          gCircle(44, 80, 6, 'none', G_INK, 2) + gText(58, 84, 'Room 3', 13, G_INK, 400, 'start') +
+          gCircle(44, 106, 6, 'none', G_INK, 2) + gText(58, 110, 'Room 7', 13, G_INK, 400, 'start') +
+          gCircle(44, 132, 6, 'none', G_INK, 2) + gText(58, 136, 'Room 8', 13, G_INK, 400, 'start') +
+          gLine(158, 96, 184, 96, G_GOLD, 3) + gShape('184,89 197,96 184,103', G_GOLD) +
+          gCircle(254, 90, 50, G_SCREEN, G_GOLD, 4) +
+          gLine(254, 90, 254, 58, G_INK, 4) + gLine(254, 90, 278, 102, G_INK, 4) +
+          gText(254, 164, 'Time left', 13, G_MUTED, 400))
+      },
+      {
+        title: 'The house plan',
+        text: 'The plan shows every room by its number. Rooms with a white border are on your list.',
+        art: gArt('A 3 by 3 plan of numbered rooms, and a sample room with a white border.',
+          (function () {
+            var tiles = '';
+            for (var r = 0; r < 3; r++) {
+              for (var c = 0; c < 3; c++) {
+                var n = r * 3 + c + 1;
+                var onList = [2, 5, 9].indexOf(n) >= 0;
+                tiles += gRect(16 + c * 56, 10 + r * 56, 50, 50, 6, G_FLOOR, onList ? G_INK : G_EDGE, onList ? 3 : 1.5) +
+                  gText(41 + c * 56, 39 + r * 56, 'Room ' + n, 12, G_INK, 600);
+              }
+            }
+            return tiles;
+          })() +
+          gRect(200, 10, 106, 100, 8, G_CARD, G_EDGE, 1.5) +
+          gRect(214, 26, 78, 44, 6, G_FLOOR, G_INK, 3) +
+          gText(253, 53, 'Room 5', 12, G_INK, 600) +
+          gText(253, 92, 'White border', 12, G_INK, 600) +
+          gText(253, 106, 'on your list', 11, G_MUTED, 400))
+      },
+      {
+        title: 'Look at the door plate',
+        text: 'Turn to face the wall in front of you. Read the plate on the door to see the room behind it.',
+        art: gArt('A wall with a door. The plate above the door says Room 5.',
+          gRect(40, 16, 240, 156, 4, G_WALL) +
+          gRect(104, 26, 112, 22, 11, G_SCREEN, G_GOLD_HI, 1.5) +
+          gText(160, 42, 'Room 5', 13, G_GOLD_HI, 700) +
+          gRect(124, 60, 72, 108, 2, G_DOOR, G_GOLD, 4))
+      },
+      {
+        title: 'Left, right and behind',
+        text: 'The side labels show where the doors are. They say door or wall on your left, on your right, and behind you.',
+        art: gArt('A courier with labels: a door on the left, a wall on the right, and a door behind.',
+          gText(160, 18, 'Facing', 11, G_MUTED, 400) +
+          gShape('160,30 167,40 153,40', G_INK) + gLine(160, 40, 160, 60, G_INK, 2) +
+          gCircle(160, 74, 11, G_INK) +
+          gRect(146, 90, 28, 30, 8, G_GOLD) +
+          gRect(6, 70, 94, 44, 10, G_GOLD) + gText(53, 88, 'On your left', 11, G_DARK, 600) + gText(53, 106, 'door', 15, G_DARK, 700) +
+          gRect(220, 70, 94, 44, 10, G_WALL) + gText(267, 88, 'On your right', 11, G_INK, 600) + gText(267, 106, 'wall', 15, G_INK, 700) +
+          gRect(104, 130, 112, 44, 10, G_GOLD) + gText(160, 148, 'Behind you', 11, G_DARK, 600) + gText(160, 166, 'door', 15, G_DARK, 700))
+      },
+      {
+        title: 'Walk through a door',
+        text: 'Walk forward to go through the door in front of you. You then stand in the next room.',
+        art: gArt('You walk through a door from Room 5 into Room 2.',
+          gRect(12, 20, 124, 140, 6, G_FLOOR, G_EDGE, 1.5) +
+          gRect(184, 20, 124, 140, 6, G_FLOOR, G_EDGE, 1.5) +
+          gRect(136, 20, 48, 140, 0, G_WALL) +
+          gRect(152, 58, 16, 102, 2, G_DOOR, G_GOLD, 2) +
+          gText(74, 44, 'Room 5', 14, G_INK, 600) +
+          gText(246, 44, 'Room 2', 14, G_INK, 600) +
+          gCircle(74, 86, 11, G_INK) + gRect(64, 99, 20, 28, 6, G_GOLD) +
+          gLine(96, 130, 210, 130, G_GOLD_HI, 3, '7 6') + gShape('210,123 224,130 210,137', G_GOLD_HI) +
+          gText(160, 172, 'Walk forward', 13, G_GOLD_HI, 600))
+      },
+      {
+        title: 'Rooms swap',
+        text: 'Rooms swap their numbers while you are not looking at them. The room you are in and the room you face never move.',
+        art: gArt('Rooms out of view swap numbers. The room you are in and the room you face stay put.',
+          gRect(16, 14, 132, 60, 8, G_FLOOR, G_GOLD_HI, 3) + gText(82, 32, 'You are here', 11, G_GOLD_HI, 600) + gText(82, 56, 'Room 4', 16, G_INK, 700) +
+          gRect(172, 14, 132, 60, 8, G_FLOOR, G_GOLD_HI, 3) + gText(238, 32, 'Facing', 11, G_GOLD_HI, 600) + gText(238, 56, 'Room 6', 16, G_INK, 700) +
+          gRect(16, 104, 132, 52, 8, G_FLOOR, G_EDGE, 1.5) + gText(82, 135, 'Room 1', 16, G_INK, 700) +
+          gRect(172, 104, 132, 52, 8, G_FLOOR, G_EDGE, 1.5) + gText(238, 135, 'Room 9', 16, G_INK, 700) +
+          gLine(152, 130, 168, 130, G_GOLD, 2.5) + gShape('145,130 154,123 154,137', G_GOLD) + gShape('175,130 166,123 166,137', G_GOLD) +
+          gText(160, 176, 'Only rooms out of view swap', 12, G_MUTED, 400))
+      },
+      {
+        title: 'Drop the parcel',
+        text: 'Drop the parcel when you stand in a room on your list. A drop in the wrong room costs 10 seconds and 50 points.',
+        art: gArt('A room on your list gets the parcel. A room not on your list costs 10 seconds.',
+          gRect(14, 16, 140, 156, 8, G_FLOOR, GOOD, 3) +
+          gText(84, 40, 'On your list', 12, G_INK, 600) +
+          gRect(54, 56, 60, 46, 4, G_GOLD, '#8a6d3b', 1.5) + gRect(79, 56, 10, 46, 0, G_GOLD_HI) +
+          gPoly('66,126 80,140 104,116', GOOD, 5) +
+          gText(84, 166, 'Drop: delivered', 12, G_OK_TXT, 600) +
+          gRect(166, 16, 140, 156, 8, G_FLOOR, BAD, 3) +
+          gText(236, 40, 'Not on your list', 12, G_INK, 600) +
+          gRect(206, 56, 60, 46, 4, G_GREY, G_EDGE, 1.5) +
+          gLine(222, 116, 250, 144, BAD, 5) + gLine(250, 116, 222, 144, BAD, 5) +
+          gText(236, 166, 'Wrong: 10 s lost', 12, G_BAD_TXT, 600))
+      },
+      {
+        title: 'Controls',
+        text: 'Keyboard: A and D turn, W walks, and E or Space drops. Phone: tap and hold the turn buttons, then tap Walk or Drop.',
+        art: gArt('Keyboard keys A, W, D, E and Space, and a phone with Left, Walk, Drop and Right buttons.',
+          gRect(12, 20, 140, 138, 8, G_CARD, G_EDGE, 1.5) +
+          gText(82, 40, 'Keyboard', 13, G_GOLD_HI, 700) +
+          gKey('A', 26, 50, 30) + gKey('W', 64, 50, 30) + gKey('D', 102, 50, 30) +
+          gText(82, 94, 'A and D turn, W walks', 11, G_MUTED, 400) +
+          gKey('E', 26, 104, 30) + gKey('Space', 64, 104, 68) +
+          gText(82, 146, 'E or Space drops', 11, G_MUTED, 400) +
+          gRect(178, 18, 100, 132, 14, G_SCREEN, G_GOLD, 3) +
+          gPhoneBtn('Left', 186, 48) + gPhoneBtn('Walk', 230, 48) +
+          gPhoneBtn('Drop', 186, 92) + gPhoneBtn('Right', 230, 92) +
+          gText(228, 170, 'Phone: tap the buttons', 11, G_MUTED, 400))
+      },
+      {
+        title: 'Hints, pause and speed',
+        text: 'Hint shows the next room to go to, once per level, and costs 5 seconds. Pause stops the clock. Finish fast for 10 points per second left.',
+        art: gArt('Three cards: a hint lightbulb, a pause symbol and a stopwatch for the speed bonus.',
+          gRect(12, 20, 92, 140, 8, G_CARD, G_EDGE, 1.5) +
+          gCircle(58, 68, 16, G_GOLD_HI) + gRect(50, 84, 16, 9, 2, G_GOLD) +
+          gText(58, 122, 'Hint', 14, G_INK, 700) + gText(58, 142, 'costs 5 s', 11, G_MUTED, 400) +
+          gRect(114, 20, 92, 140, 8, G_CARD, G_EDGE, 1.5) +
+          gRect(150, 52, 8, 30, 2, G_INK) + gRect(164, 52, 8, 30, 2, G_INK) +
+          gText(160, 122, 'Pause', 14, G_INK, 700) + gText(160, 142, 'P key', 11, G_MUTED, 400) +
+          gRect(216, 20, 92, 140, 8, G_CARD, G_EDGE, 1.5) +
+          gCircle(262, 70, 18, 'none', G_GOLD_HI, 4) + gRect(258, 44, 8, 6, 1, G_GOLD_HI) +
+          gLine(262, 70, 270, 60, G_INK, 3) +
+          gText(262, 122, 'Speed bonus', 12, G_INK, 700) + gText(262, 142, '10 a second', 11, G_MUTED, 400))
+      },
+      {
+        title: 'Later levels',
+        text: 'Level 3 has a locked room, so find its key first. Levels 4 and 5 have a fragile parcel and a bigger 4 by 4 house.',
+        art: gArt('Three cards: a locked door with a padlock, a fragile parcel, and a 4 by 4 house.',
+          gRect(12, 16, 92, 150, 8, G_CARD, G_EDGE, 1.5) +
+          gRect(26, 38, 64, 88, 3, G_DOOR, BAD, 3) +
+          gRect(50, 80, 16, 14, 2, G_GOLD_HI) +
+          gPath('M54 80 V74 A6 6 0 0 1 66 74 V80', G_GOLD_HI, 3) +
+          gText(58, 144, 'Locked', 13, G_INK, 700) + gText(58, 160, 'find the key', 11, G_MUTED, 400) +
+          gRect(114, 16, 92, 150, 8, G_CARD, G_EDGE, 1.5) +
+          gRect(130, 46, 60, 64, 4, 'none', G_MUTED, 2.5) +
+          gPoly('146,46 152,66 144,82 156,110', BAD, 2.5) +
+          gText(160, 144, 'Fragile', 13, G_INK, 700) + gText(160, 160, 'breaks easily', 11, G_MUTED, 400) +
+          gRect(216, 16, 92, 150, 8, G_CARD, G_EDGE, 1.5) +
+          (function () {
+            var cells = '';
+            for (var r = 0; r < 4; r++) {
+              for (var c = 0; c < 4; c++) {
+                cells += gRect(230 + c * 17, 44 + r * 17, 14, 14, 2, G_FLOOR, G_EDGE, 1);
+              }
+            }
+            return cells;
+          })() +
+          gText(262, 144, '4 by 4', 13, G_INK, 700) + gText(262, 160, 'bigger house', 11, G_MUTED, 400))
+      }
+    ];
+    var dotButtons = [];
+
+    // Builds one dot per panel, once. A click on a dot goes to that panel.
+    function buildGuideDots() {
+      GUIDE.forEach(function (g, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'guide-dot';
+        b.setAttribute('aria-label', 'Panel ' + (i + 1) + ': ' + g.title);
+        b.addEventListener('click', function () { guideShow(i); });
+        el.guideDots.appendChild(b);
+        dotButtons.push(b);
+      });
+    }
+
+    // Shows one panel, and sets the Back and Next buttons and the dots to match.
+    function guideShow(i) {
+      guideStep = Math.max(0, Math.min(GUIDE.length - 1, i));
+      var g = GUIDE[guideStep];
+      el.guideArt.innerHTML = g.art;
+      setText(el.guideTitle, g.title);
+      setText(el.guideText, g.text);
+      setText(el.guideCount, 'Panel ' + (guideStep + 1) + ' of ' + GUIDE.length);
+      el.guideBack.disabled = guideStep === 0;
+      el.guideNext.disabled = guideStep === GUIDE.length - 1;
+      dotButtons.forEach(function (b, k) {
+        if (k === guideStep) b.setAttribute('aria-current', 'step');
+        else b.removeAttribute('aria-current');
+      });
+    }
+
+    // The guide opens from the start screen or from How to play. Close goes back to where it was opened from.
+    function openGuide(from) {
+      guideFrom = from;
+      if (from === 'help') {
+        helpOpen = false;
+        el.help.hidden = true;
+        el.helpBtn.textContent = 'How to play';
+      }
+      guideOpen = true;
+      el.guide.hidden = false;
+      guideShow(0);
+      el.guide.scrollIntoView({ block: 'nearest' });
+      el.guide.focus();
+    }
+
+    function closeGuide() {
+      guideOpen = false;
+      el.guide.hidden = true;
+      if (guideFrom === 'help') openHelp(true);
+    }
+
+    // Any panel open (How to play or the picture guide) pauses the game.
+    function panelOpen() {
+      return helpOpen || guideOpen;
+    }
+
     function openHelp(open) {
       helpOpen = open;
       el.help.hidden = !open;
@@ -1334,6 +1613,7 @@
     }
 
     function doAction(a) {
+      if (guideOpen) return; // the picture guide has its own keys (see the key handler)
       if (a === 'help') {
         openHelp(!helpOpen);
         return;
@@ -1381,6 +1661,13 @@
     };
 
     window.addEventListener('keydown', function (ev) {
+      if (guideOpen) {
+        // The picture guide: Escape closes it, the arrow keys step through the panels.
+        if (ev.key === 'Escape') { ev.preventDefault(); closeGuide(); }
+        else if (ev.key === 'ArrowLeft' && !ev.repeat) { ev.preventDefault(); guideShow(guideStep - 1); }
+        else if (ev.key === 'ArrowRight' && !ev.repeat) { ev.preventDefault(); guideShow(guideStep + 1); }
+        return;
+      }
       var a = KEY_ACTIONS[ev.key];
       if (!a) return;
       ev.preventDefault();
@@ -1425,11 +1712,32 @@
 
     el.overlayBtn.addEventListener('click', function () {
       el.overlayBtn.blur();
-      if (helpOpen) return;
+      if (panelOpen()) return;
       primary();
     });
     el.helpBtn.addEventListener('click', function () { doAction('help'); });
     el.helpClose.addEventListener('click', function () { doAction('escape'); });
+    buildGuideDots();
+    el.guideOpenBtn.addEventListener('click', function () {
+      el.guideOpenBtn.blur();
+      openGuide('help');
+    });
+    el.guideBtn.addEventListener('click', function () {
+      el.guideBtn.blur();
+      if (onStartScreen()) openGuide('start');
+    });
+    el.guideBack.addEventListener('click', function () {
+      el.guideBack.blur();
+      guideShow(guideStep - 1);
+    });
+    el.guideNext.addEventListener('click', function () {
+      el.guideNext.blur();
+      guideShow(guideStep + 1);
+    });
+    el.guideClose.addEventListener('click', function () {
+      el.guideClose.blur();
+      closeGuide();
+    });
     el.restartBtn.addEventListener('click', function () { doAction('restart'); });
     el.pauseBtn.addEventListener('click', function () {
       el.pauseBtn.blur();
@@ -1441,21 +1749,21 @@
     });
     el.dailyBtn.addEventListener('click', function () {
       el.dailyBtn.blur();
-      if (!helpOpen) startDaily();
+      if (!panelOpen()) startDaily();
     });
     el.rushBtn.addEventListener('click', function () {
       el.rushBtn.blur();
-      if (!helpOpen) startRush();
+      if (!panelOpen()) startRush();
     });
     el.rushExit.addEventListener('click', function () {
       el.rushExit.blur();
-      if (!helpOpen) leaveRush();
+      if (!panelOpen()) leaveRush();
     });
     // The look and difficulty buttons on the start screen. Each one is saved when picked.
     document.querySelectorAll('button[data-look]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         btn.blur();
-        if (!helpOpen && onStartScreen()) applyLook(btn.getAttribute('data-look'), true);
+        if (!panelOpen() && onStartScreen()) applyLook(btn.getAttribute('data-look'), true);
       });
     });
     document.querySelectorAll('button[data-difficulty]').forEach(function (btn) {
@@ -1545,8 +1853,8 @@
     }
 
     function refreshTutorial(now) {
-      var showGuide = state.status === 'playing' && state.tutorialStep > 0 && !helpOpen;
-      var showDone = state.status === 'playing' && !showGuide && !helpOpen && now < fx.tutDoneUntil;
+      var showGuide = state.status === 'playing' && state.tutorialStep > 0 && !panelOpen();
+      var showDone = state.status === 'playing' && !showGuide && !panelOpen() && now < fx.tutDoneUntil;
       el.tutorial.hidden = !(showGuide || showDone);
       var hot = showGuide ? TUT[state.tutorialStep].hot : [];
       Object.keys(hotButtons).forEach(function (k) {
@@ -1563,6 +1871,11 @@
     }
 
     function refreshPanel() {
+      if (guideOpen) {
+        // The picture guide is on its own panel, so the start screen box stays hidden while it shows.
+        el.overlay.hidden = true;
+        return;
+      }
       var cfg = cfgOf(state);
       var title = '';
       var text = '';
@@ -1572,6 +1885,7 @@
       var canShare = (state.status === 'won' && !state.rush) || (state.status === 'lost' && state.rush);
       el.dailyBtn.hidden = !startScreen;
       el.rushBtn.hidden = !startScreen;
+      el.guideBtn.hidden = !startScreen;
       el.badgeLine.hidden = !startScreen;
       el.streakLine.hidden = !startScreen;
       el.options.hidden = !startScreen;
@@ -2035,7 +2349,7 @@
     function frame(now) {
       var dt = last === null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      if (helpOpen) dt = 0;
+      if (panelOpen()) dt = 0;
       api.tick(state, dt, swapRng);
       if ((state.status === 'won' || state.status === 'lost') && recordedState !== state) {
         recordedState = state;

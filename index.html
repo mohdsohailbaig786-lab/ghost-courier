@@ -48,6 +48,7 @@
       </div>
       <button id="daily-btn" class="daily" type="button" hidden>Today's house</button>
       <button id="rush-btn" class="daily" type="button" hidden>Rush mode</button>
+      <button id="guide-btn" class="daily" type="button" hidden>Picture guide</button>
       <div id="options" class="options" hidden>
         <div class="opt-row" role="group" aria-label="House look">
           <span>House look</span>
@@ -106,6 +107,7 @@
         <li>Badges: five badges are saved in this browser, each earned once. First delivery, Clean hands (a level with no wrong drops),
           Three stars, Today's courier (today's house), and House master (the fifth level). A message shows when you earn one.</li>
         <li>Share: on the end of a level, or at the end of a Rush run, the Share button copies a short line with your score, stars and the date.</li>
+        <li>Picture guide: ten panels with a drawing and a short note each. Open it from the start screen or from this panel.</li>
         <li>Level 1 has a guided round that waits for each step. Level 2 adds more addresses. Level 3 has a locked room: find the key first.
           Level 4 is a 4 by 4 house with a fragile parcel: a wrong drop ends the level.
           Level 5 has two locked rooms, each with its own key, and a shorter clock.</li>
@@ -115,7 +117,22 @@
       </ul>
       <p class="keys">Keyboard: Left or A turn left, Right or D turn right, Up or W walk forward,
         Down or S turn around, Space or E drop, P pause, R restart, H or Escape close help.</p>
+      <button id="guide-open" type="button">Picture guide</button>
       <button id="help-close" type="button">Back to the game</button>
+    </section>
+
+    <section id="guide" class="panel guide-panel" aria-label="Picture guide" tabindex="-1" hidden>
+      <h2>Picture guide</h2>
+      <p id="guide-count" class="guide-count"></p>
+      <div id="guide-art" class="guide-art"></div>
+      <h3 id="guide-title" class="guide-title"></h3>
+      <p id="guide-text" class="guide-text" aria-live="polite"></p>
+      <div id="guide-dots" class="guide-dots"></div>
+      <div class="guide-nav">
+        <button id="guide-back" type="button">Back</button>
+        <button id="guide-next" type="button">Next</button>
+      </div>
+      <button id="guide-close" type="button">Close</button>
     </section>
   </main>
   <script src="game.js"></script>

@@ -19,6 +19,29 @@ does not run while you learn:
 A "How to play" button is always on screen. It opens a panel with the rules and
 the keys. The game pauses while the panel is open.
 
+## Picture guide
+
+The start screen has a **Picture guide** button, and so does the **How to play**
+panel. The guide is ten panels, one step at a time. Each panel has a small drawing
+and one or two plain sentences:
+
+1. The goal: deliver to every address on your list before the clock runs out.
+2. The house plan: the rooms by number, and the rooms on your list.
+3. Look at the door plate: the plate shows the room behind the door.
+4. Left, right and behind: the side labels say door or wall.
+5. Walk through a door into the next room.
+6. Rooms swap only while you are not looking at them.
+7. Drop the parcel: a wrong drop costs 10 seconds and 50 points.
+8. Controls for the keyboard and for a phone.
+9. Hints, pause and the speed bonus.
+10. Later levels: locked rooms and keys, fragile parcels, and the 4 by 4 house.
+
+Use **Next** and **Back** to move, or tap a dot to go to that panel. The
+keyboard arrow keys also move between panels. **Close** goes back to the start
+screen, or to How to play if you opened the guide from there. The drawings are
+made of inline SVG in the page, so the guide needs no image files and no internet
+connection. The game is paused while the guide is open.
+
 ## Today's house
 
 The start screen has a **Today's house** button next to the level 1 start button.
@@ -215,6 +238,9 @@ Winning a level takes you to the next one. Finish level 5 to complete the game.
 | Hint (once per level, costs 5 s) | (none) | "Hint" button |
 | Restart the level | R | "Restart level" button |
 | Open or close "How to play" | H or Escape | "How to play" button |
+| Open the picture guide | (none) | "Picture guide" button on the start screen or in How to play |
+| Move between guide panels | Left or Right arrow | "Back" and "Next" buttons, or the dots |
+| Close the picture guide | Escape | "Close" button |
 | Mute or unmute sound | (none) | "Sound" button |
 
 ## How to run

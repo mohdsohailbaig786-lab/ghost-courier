@@ -236,6 +236,7 @@ html[data-look="cosy"] body {
 
 #daily-btn,
 #rush-btn,
+#guide-btn,
 #rush-exit {
   display: block;
   margin: 8px 0 0;
@@ -302,6 +303,96 @@ html[data-look="cosy"] body {
 .help-panel .keys {
   font-size: 0.85rem;
   color: #aab3c8;
+}
+
+/* The picture guide: ten drawn panels, each with a short note and a row of dots. */
+#guide-open {
+  margin-top: 8px;
+}
+
+.guide-panel:focus {
+  outline: none;
+}
+
+.guide-count {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+  color: #c9d1e3;
+}
+
+.guide-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 180;
+  border-radius: 10px;
+  background: #141826;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.guide-title {
+  margin: 10px 0 4px;
+  font-size: 1.1rem;
+}
+
+.guide-text {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  line-height: 1.45;
+  min-height: 3em;
+}
+
+.guide-dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.guide-panel .guide-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.guide-dot::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #39456a;
+}
+
+.guide-dot[aria-current="step"]::before {
+  background: #ffd166;
+  box-shadow: 0 0 0 2px #ffd166;
+}
+
+.guide-nav {
+  display: flex;
+  gap: 10px;
+}
+
+.guide-nav button {
+  flex: 1;
+}
+
+.guide-panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#guide-close {
+  display: block;
+  margin: 10px 0 0;
+  width: 100%;
 }
 
 @media (min-width: 600px) {
