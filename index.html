@@ -39,6 +39,7 @@
       <p id="overlay-text" aria-live="polite"></p>
       <p id="overlay-stars" class="stars" hidden></p>
       <button id="overlay-btn" type="button">Start now</button>
+      <button id="daily-btn" class="daily" type="button" hidden>Today's house</button>
     </section>
 
     <div class="controls" aria-label="Controls">
@@ -50,6 +51,8 @@
 
     <div class="row-buttons">
       <button id="help-btn" class="secondary" type="button">How to play</button>
+      <button id="pause-btn" class="secondary" type="button" aria-pressed="false">Pause (P)</button>
+      <button id="hint-btn" class="secondary" type="button">Hint (costs 5 s)</button>
       <button id="restart-btn" class="secondary" type="button">Restart level</button>
       <button id="sound-btn" class="secondary" type="button" aria-pressed="false">Sound: on</button>
     </div>
@@ -62,7 +65,10 @@
         <li>Turn left or right to look at the doors. A door in front glows when you face it.</li>
         <li>Walk forward through the door in front of you.</li>
         <li>Drop the parcel when you are in a room on your list. A wrong drop costs 10 seconds and 50 points.</li>
-        <li>Each delivery scores 100 points. Finishing a level adds 10 points for each second left, and 200 more if you had no wrong drops.</li>
+        <li>Each delivery scores 100 points. Finishing a level adds a speed bonus of 10 points for each second left, and 200 more if you had no wrong drops.</li>
+        <li>Pause with the Pause button or the P key. The clock stops and the rooms stop swapping until you resume.</li>
+        <li>Hint: once per level, the Hint button shows the room and the door to head to next. It costs 5 seconds of the clock.</li>
+        <li>Today's house: from the start screen, play the same house layouts as everyone else today. The random game is still there.</li>
         <li>Level 1 has a guided round that waits for each step. Level 2 adds more addresses. Level 3 has a locked room: find the key first.
           Level 4 is a 4 by 4 house with a fragile parcel: a wrong drop ends the level.
           Level 5 has two locked rooms, each with its own key, and a shorter clock.</li>
@@ -71,7 +77,7 @@
           Use the Sound button to mute. Sound starts after your first tap or key press.</li>
       </ul>
       <p class="keys">Keyboard: Left or A turn left, Right or D turn right, Up or W walk forward,
-        Down or S turn around, Space or E drop, R restart, H or Escape close help.</p>
+        Down or S turn around, Space or E drop, P pause, R restart, H or Escape close help.</p>
       <button id="help-close" type="button">Back to the game</button>
     </section>
   </main>

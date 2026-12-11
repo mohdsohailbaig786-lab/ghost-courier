@@ -19,6 +19,30 @@ does not run while you learn:
 A "How to play" button is always on screen. It opens a panel with the rules and
 the keys. The game pauses while the panel is open.
 
+## Today's house
+
+The start screen has a **Today's house** button next to the level 1 start button.
+It plays the same house as everyone else who plays today: the layouts of all five
+levels, and the order the rooms swap in, come from the date on your device (for
+example 2026-12-11). Tomorrow brings a new house. The normal random game is still
+there: start it with the usual button, and each game is different.
+
+## Pause
+
+Press the **Pause (P)** button or the P key to pause a level. While paused the
+clock stops, the rooms stop swapping, and you cannot turn, walk or drop. Press P,
+the Resume button, or the main button on the panel to carry on. The game also
+pauses while the How to play panel is open.
+
+## Hint
+
+The **Hint** button shows the room and the door to head to next, for example
+"Walk through the door on your left into Room 7." If you still need a key for a
+locked room, the hint points to the key room first. Each level has one hint, and
+it costs 5 seconds of the clock. A hint is not used up or charged when none can be
+given from where you stand (for example, when you already stand in a room on your
+list). The hint is not offered during the guided round of level 1.
+
 ## How to play
 
 - At the start of each level you get a look at the house plan and your list.
@@ -40,8 +64,10 @@ the keys. The game pauses while the panel is open.
 
 - Each delivery scores 100 points.
 - Each wrong drop takes 50 points away. A level never scores below zero.
-- Finishing a level adds 10 points for each second left, and 200 more if you had
-  no wrong drops.
+- Finishing a level adds a speed bonus: 10 points for each whole second left, shown
+  on the end screen. A level with no wrong drops also adds 200 more.
+- Hints and pausing do not change the score. A hint takes 5 seconds off the clock,
+  so it also lowers the speed bonus.
 - The score for the whole game adds up the levels you win. If a level is lost,
   its points are not kept. Play again after the last level starts a new game
   from level 1.
@@ -95,6 +121,9 @@ Winning a level takes you to the next one. Finish level 5 to complete the game.
 | Walk forward through the door in front | Up arrow or W | Tap "Walk forward" |
 | Drop the parcel | Space or E | Tap "Drop parcel" |
 | Start, next level, or try again | Space or Enter | Tap the button under the game |
+| Start today's house (start screen) | (none) | "Today's house" button |
+| Pause or resume | P | "Pause" button |
+| Hint (once per level, costs 5 s) | (none) | "Hint" button |
 | Restart the level | R | "Restart level" button |
 | Open or close "How to play" | H or Escape | "How to play" button |
 | Mute or unmute sound | (none) | "Sound" button |

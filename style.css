@@ -186,6 +186,19 @@ canvas {
   cursor: pointer;
 }
 
+.row-buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#daily-btn {
+  display: block;
+  margin: 8px 0 0;
+  width: 100%;
+  background: #2a3350;
+  color: #e8ecf6;
+}
+
 .help-panel ul {
   padding-left: 20px;
   margin: 0 0 10px;

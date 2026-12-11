@@ -29,6 +29,8 @@
   var SCORE = { DELIVERY: 100, WRONG: 50, PER_SECOND: 10, CLEAN: 200 };
   var HIGH_SCORE_KEY = 'ghostCourier.highScore';
   var MUTE_KEY = 'ghostCourier.muted';
+  var HINT_COST = 5; // seconds taken from the clock by a hint (one hint per level)
+  var DOOR_NAMES = ['in front of you', 'on your right', 'behind you', 'on your left'];
 
   // locks: how many locked rooms there are. Each one has its own key in another room.
   var LEVELS = [
@@ -162,6 +164,8 @@
       fragile: cfg.fragile,
       endReason: '',                               // 'time' or 'broken' when lost
       status: 'study', // study -> playing -> won | lost
+      paused: false,       // true while the player has paused the level
+      hintUsed: false,     // the one hint of this level has been given
       events: []
     };
   }
@@ -182,8 +186,16 @@
     return state;
   }
 
-  function turn(state, action) {
+  // Pause or resume a level being played. While paused the clock stops, the rooms
+  // do not swap, and the courier cannot turn, walk or drop. Returns the paused state.
+  function togglePause(state) {
     if (state.status !== 'playing') return false;
+    state.paused = !state.paused;
+    return state.paused;
+  }
+
+  function turn(state, action) {
+    if (state.status !== 'playing' || state.paused) return false;
     if (action === 'left') state.dir = turnLeft(state.dir);
     else if (action === 'right') state.dir = turnRight(state.dir);
     else if (action === 'around') state.dir = turnAround(state.dir);
@@ -194,7 +206,7 @@
   }
 
   function walk(state) {
-    if (state.status !== 'playing') return false;
+    if (state.status !== 'playing' || state.paused) return false;
     var next = frontOf(state);
     if (next < 0) {
       emit(state, 'wall');
@@ -225,7 +237,7 @@
   // Drop the parcel in the current room.
   // Returns 'delivered', 'wrong', 'broken' or 'ignored'.
   function drop(state) {
-    if (state.status !== 'playing') return 'ignored';
+    if (state.status !== 'playing' || state.paused) return 'ignored';
     var room = state.layout[state.pos];
     var idx = state.remaining.indexOf(room);
     if (idx >= 0) {
@@ -285,6 +297,7 @@
   // Advance the clock by dt seconds.
   function tick(state, dt, rng) {
     rng = rng || Math.random;
+    if (state.paused) return state; // paused: no clock and no swaps
     if (state.status === 'study') {
       if (state.studyLeft !== null) {
         state.studyLeft -= dt;
@@ -319,15 +332,151 @@
     return stars;
   }
 
+  // ---------- today's house (pure, testable) ----------
+
+  // A 32-bit hash of a text, so the same text always gives the same seed.
+  function hashText(text) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return h >>> 0;
+  }
+
+  // A small seeded random generator (mulberry32): the same seed text always gives the same numbers.
+  function seededRandom(seedText) {
+    var a = hashText(seedText);
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // The calendar day as YYYY-MM-DD, in the player's own time zone.
+  function dayKey(date) {
+    var d = date || new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  // The two random streams for one level of a day's house: one builds the layout
+  // and the addresses, the other drives the room swaps. Same day and level, same house.
+  function dailyStreams(day, levelIndex) {
+    var base = 'ghost-courier|' + day + '|level ' + levelIndex;
+    return { layout: seededRandom(base + '|layout'), swap: seededRandom(base + '|swap') };
+  }
+
+  // ---------- hints (pure, testable) ----------
+
+  // The position of a room number in the house.
+  function positionOf(state, room) {
+    return state.layout.indexOf(room);
+  }
+
+  // The shortest walk from the courier's room to any goal position, through doors the
+  // courier can open right now. Returns the positions to walk to, in order (the last
+  // one is the goal), or null when no walk reaches a goal.
+  function routeTo(state, goals) {
+    var prev = {};
+    prev[state.pos] = -1;
+    var queue = [state.pos];
+    for (var head = 0; head < queue.length; head++) {
+      var p = queue[head];
+      if (p !== state.pos && goals.indexOf(p) >= 0) {
+        var path = [];
+        for (var q = p; q !== state.pos; q = prev[q]) path.unshift(q);
+        return path;
+      }
+      for (var dir = 0; dir < 4; dir++) {
+        var n = neighbour(state.size, p, dir);
+        if (n < 0 || prev[n] !== undefined || !canEnter(state, n)) continue;
+        prev[n] = p;
+        queue.push(n);
+      }
+    }
+    return null;
+  }
+
+  // The next step towards what the courier needs: walk through a door into a room,
+  // on the way to the goal. The goal is the key of the first locked room still
+  // without its key, or else the nearest room on the list.
+  // Returns { ok: true, room, door, dir, goal, kind, text } or { ok: false, reason }.
+  // reason 'here' means the courier already stands in a room on the list.
+  function hintFor(state) {
+    if (state.remaining.indexOf(state.layout[state.pos]) >= 0) {
+      return { ok: false, reason: 'here' };
+    }
+    var needKey = state.locks.filter(function (l) { return !l.keyHeld; });
+    var kind = needKey.length ? 'key' : 'address';
+    var goals = needKey.length
+      ? [positionOf(state, needKey[0].keyRoom)]
+      : state.remaining.map(function (room) { return positionOf(state, room); });
+    var path = routeTo(state, goals);
+    if (!path) return { ok: false, reason: 'noroute' };
+    var next = path[0];
+    var goalPos = path[path.length - 1];
+    var dir = -1;
+    for (var d = 0; d < 4; d++) {
+      if (neighbour(state.size, state.pos, d) === next) dir = d;
+    }
+    var door = DOOR_NAMES[(dir - state.dir + 4) % 4];
+    var room = state.layout[next];
+    var goalRoom = state.layout[goalPos];
+    var text = 'Walk through the door ' + door + ' into Room ' + room + '.';
+    var onTheWay = next !== goalPos;
+    if (kind === 'key') {
+      var lockRoom = needKey[0].room;
+      text += onTheWay
+        ? ' That is on the way to Room ' + goalRoom + ', which has the key for locked Room ' + lockRoom + '.'
+        : ' Room ' + room + ' has the key for locked Room ' + lockRoom + '.';
+    } else {
+      text += onTheWay
+        ? ' That is on the way to Room ' + goalRoom + ', which is on your list.'
+        : ' Room ' + room + ' is on your list.';
+    }
+    return { ok: true, room: room, door: door, dir: dir, goal: goalRoom, kind: kind, text: text };
+  }
+
+  // Gives the hint for the level: once per level, and it costs HINT_COST seconds of
+  // the clock. Nothing is used up or charged when no hint can be given from here.
+  function useHint(state) {
+    if (state.status !== 'playing') return { ok: false, reason: 'not-playing' };
+    if (state.paused) return { ok: false, reason: 'paused' };
+    if (state.tutorialStep > 0) return { ok: false, reason: 'guided' };
+    if (state.hintUsed) return { ok: false, reason: 'used' };
+    var h = hintFor(state);
+    if (!h.ok) return h;
+    state.hintUsed = true;
+    state.timeLeft = Math.max(0, state.timeLeft - HINT_COST);
+    if (state.timeLeft === 0) {
+      state.status = 'lost';
+      state.endReason = 'time';
+    }
+    h.cost = HINT_COST;
+    return h;
+  }
+
   // ---------- score and high score (pure, testable) ----------
 
-  // Points on the current level so far. After a win, the time bonus and the
+  // The speed bonus: finishing with time to spare, PER_SECOND points for each whole
+  // second left. Zero until the level is won, and zero when no time is left.
+  function speedBonus(state) {
+    if (state.status !== 'won') return 0;
+    return Math.max(0, Math.floor(state.timeLeft)) * SCORE.PER_SECOND;
+  }
+
+  // Points on the current level so far. After a win, the speed bonus and the
   // clean bonus are added. A level never scores below zero.
   function levelScore(state) {
     if (state.status === 'study') return 0;
     var pts = state.delivered.length * SCORE.DELIVERY - state.penalties * SCORE.WRONG;
     if (state.status === 'won') {
-      pts += Math.floor(state.timeLeft) * SCORE.PER_SECOND;
+      pts += speedBonus(state);
       if (state.penalties === 0) pts += SCORE.CLEAN;
     }
     return Math.max(0, pts);
@@ -489,8 +638,16 @@
     SOUND_PLANS: SOUND_PLANS,
     HIGH_SCORE_KEY: HIGH_SCORE_KEY,
     MUTE_KEY: MUTE_KEY,
+    HINT_COST: HINT_COST,
     lockAt: lockAt,
     levelScore: levelScore,
+    speedBonus: speedBonus,
+    togglePause: togglePause,
+    hintFor: hintFor,
+    useHint: useHint,
+    seededRandom: seededRandom,
+    dayKey: dayKey,
+    dailyStreams: dailyStreams,
     readHighScore: readHighScore,
     saveHighScore: saveHighScore,
     newRun: newRun,
@@ -581,7 +738,10 @@
       help: byId('help'),
       helpBtn: byId('help-btn'),
       helpClose: byId('help-close'),
-      restartBtn: byId('restart-btn')
+      restartBtn: byId('restart-btn'),
+      pauseBtn: byId('pause-btn'),
+      hintBtn: byId('hint-btn'),
+      dailyBtn: byId('daily-btn')
     };
     var hotButtons = {
       left: document.querySelector('[data-hold="left"]'),
@@ -590,14 +750,39 @@
       drop: document.querySelector('[data-action="drop"]')
     };
 
-    var rng = Math.random;
-    var state = api.startLevel(0, rng);
+    // A run is either the random game or today's house. Today's house uses seeded
+    // streams for each level, so everyone gets the same layouts on the same day.
+    var runMode = { daily: false, day: '' };
+    var swapRng = Math.random;
+    var state = null;
     var last = null;
     var helpOpen = false;
     var recordedState = null;
     var stars = [];
-    var fx = { flash: null, toast: null, walkT: -1e9, turnT: -1e9, tutDoneUntil: 0 };
+    var fx = { flash: null, toast: null, walkT: -1e9, turnT: -1e9, tutDoneUntil: 0, hint: null };
     var lastAria = '';
+
+    // Builds a level for the current run mode and remembers its swap stream.
+    function newLevel(index) {
+      var layoutRng = Math.random;
+      swapRng = Math.random;
+      if (runMode.daily) {
+        var streams = api.dailyStreams(runMode.day, index);
+        layoutRng = streams.layout;
+        swapRng = streams.swap;
+      }
+      if (fx) fx.hint = null;
+      return api.startLevel(index, layoutRng);
+    }
+
+    // Today's house, from the start screen of level 1.
+    function startDaily() {
+      if (state.status !== 'study' || state.levelIndex !== 0) return;
+      runMode.daily = true;
+      runMode.day = api.dayKey(new Date());
+      state = newLevel(0);
+    }
+    state = newLevel(0);
 
     // Storage can be missing or blocked (some private modes): the game still works without it.
     var store = null;
@@ -670,11 +855,26 @@
         if (state.isLast) {
           stars = [];
           run = api.newRun(store); // a new game starts from level 1 with no points
+          runMode.daily = false;   // the next game is the random one; today's house is on the start screen
         }
-        state = api.startLevel(state.isLast ? 0 : state.levelIndex + 1, rng);
+        state = newLevel(state.isLast ? 0 : state.levelIndex + 1);
       } else if (state.status === 'lost') {
-        state = api.startLevel(state.levelIndex, rng);
+        state = newLevel(state.levelIndex);
       }
+    }
+
+    // Shows the hint in the hint line for a while, or says why there is none.
+    function useHintNow() {
+      var now = performance.now();
+      var h = api.useHint(state);
+      if (h.ok) {
+        fx.hint = { text: 'Hint: ' + h.text, until: now + 9000 };
+        sound.play('turn');
+        return;
+      }
+      if (h.reason === 'used') toast('This level has had its hint already.', WARN, now);
+      else if (h.reason === 'here') toast('You are in a room on your list. Drop the parcel here.', WARN, now);
+      else if (h.reason === 'noroute') toast('No clear way on from here yet. Turn and look around.', WARN, now);
     }
 
     function doAction(a) {
@@ -688,11 +888,20 @@
       }
       if (helpOpen) return; // the game is paused while the help panel is open
       if (a === 'restart') {
-        state = api.startLevel(state.levelIndex, rng);
+        state = newLevel(state.levelIndex);
+        return;
+      }
+      if (a === 'pause') {
+        api.togglePause(state);
+        return;
+      }
+      if (a === 'hint') {
+        useHintNow();
         return;
       }
       if (a === 'primary') {
-        if (state.status === 'playing') api.drop(state);
+        if (state.paused) api.togglePause(state);
+        else if (state.status === 'playing') api.drop(state);
         else primary();
         return;
       }
@@ -709,6 +918,7 @@
       e: 'drop', E: 'drop',
       ' ': 'primary', Spacebar: 'primary', Enter: 'primary',
       r: 'restart', R: 'restart',
+      p: 'pause', P: 'pause',
       h: 'help', H: 'help', Escape: 'escape'
     };
 
@@ -763,6 +973,18 @@
     el.helpBtn.addEventListener('click', function () { doAction('help'); });
     el.helpClose.addEventListener('click', function () { doAction('escape'); });
     el.restartBtn.addEventListener('click', function () { doAction('restart'); });
+    el.pauseBtn.addEventListener('click', function () {
+      el.pauseBtn.blur();
+      doAction('pause');
+    });
+    el.hintBtn.addEventListener('click', function () {
+      el.hintBtn.blur();
+      doAction('hint');
+    });
+    el.dailyBtn.addEventListener('click', function () {
+      el.dailyBtn.blur();
+      if (!helpOpen) startDaily();
+    });
     el.tutSkip.addEventListener('click', function () {
       el.tutSkip.blur();
       api.skipTutorial(state);
@@ -794,6 +1016,13 @@
       if (state.fragile) extra.push('Fragile parcel: a wrong drop breaks it');
       setText(el.extras, extra.join('   '));
       el.extras.hidden = extra.length === 0;
+
+      var playing = state.status === 'playing';
+      setText(el.pauseBtn, state.paused ? 'Resume (P)' : 'Pause (P)');
+      el.pauseBtn.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
+      el.pauseBtn.disabled = !playing;
+      setText(el.hintBtn, state.hintUsed ? 'Hint used' : 'Hint (costs ' + api.HINT_COST + ' s)');
+      el.hintBtn.disabled = !(playing && !state.paused && state.tutorialStep === 0 && !state.hintUsed);
     }
 
     function hintText() {
@@ -806,8 +1035,9 @@
       return 'Turn to read the door plates. Walk through a door to move.';
     }
 
-    function refreshHint() {
-      setText(el.hint, hintText());
+    function refreshHint(now) {
+      var shown = fx.hint && now < fx.hint.until ? fx.hint.text : hintText();
+      setText(el.hint, shown);
     }
 
     function refreshTutorial(now) {
@@ -834,22 +1064,34 @@
       var text = '';
       var btn = '';
       var starText = '';
-      if (state.status === 'study') {
+      var dailyOn = state.status === 'study' && state.levelIndex === 0;
+      el.dailyBtn.hidden = !dailyOn;
+      if (state.paused && state.status === 'playing') {
+        title = 'Paused';
+        text = 'The clock and the rooms are stopped. Press P, or tap Resume, to carry on.';
+        btn = 'Resume';
+      } else if (state.status === 'study') {
         title = cfg.name + ': look at the plan';
-        text = cfg.news + ' Your list: ' + list(state.remaining) + '.';
+        text = (runMode.daily ? "Today's house, the same for everyone today (" + runMode.day + '). ' : '') +
+          cfg.news + ' Your list: ' + list(state.remaining) + '.';
         text += state.studyLeft !== null
           ? ' Starting in ' + Math.ceil(state.studyLeft) + ' s.'
           : ' Press the button when you are ready.';
         btn = cfg.tutorial ? 'Start the guided round' : 'Start now';
       } else if (state.status === 'won') {
+        var bonus = api.speedBonus(state);
+        var bonusLine = bonus
+          ? ' Speed bonus: +' + bonus + ' points for ' + Math.floor(state.timeLeft) + ' s to spare.'
+          : ' Speed bonus: none (no time to spare).';
         var scoreLine = ' Score: ' + run.total + '.' + (run.newBest ? ' New high score!' : ' High score: ' + run.best + '.');
         if (state.isLast) {
           title = 'All ' + LEVELS.length + ' levels done!';
-          text = 'Ghost Courier complete. Total stars: ' + totalStars() + ' of ' + (LEVELS.length * 3) + '.' + scoreLine;
+          text = 'Ghost Courier complete. Total stars: ' + totalStars() + ' of ' + (LEVELS.length * 3) + '.' +
+            bonusLine + scoreLine;
           btn = 'Play again';
         } else {
           title = cfg.name + ' complete!';
-          text = 'All parcels delivered. Time left: ' + Math.ceil(state.timeLeft) + ' s.' + scoreLine;
+          text = 'All parcels delivered. Time left: ' + Math.max(0, Math.floor(state.timeLeft)) + ' s.' + bonusLine + scoreLine;
           starText = starLine(api.starsFor(state));
           btn = 'Next level';
         }
@@ -1256,7 +1498,7 @@
       var dt = last === null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       if (helpOpen) dt = 0;
-      api.tick(state, dt, rng);
+      api.tick(state, dt, swapRng);
       if (state.status === 'won' && recordedState !== state) {
         recordedState = state;
         stars[state.levelIndex] = api.starsFor(state);
@@ -1265,7 +1507,7 @@
       }
       handleEvents(now);
       refreshHud();
-      refreshHint();
+      refreshHint(now);
       refreshTutorial(now);
       refreshPanel();
       draw(now);
