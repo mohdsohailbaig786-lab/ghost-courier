@@ -1302,7 +1302,7 @@
       return PALETTE[(n - 1) % PALETTE.length];
     }
 
-    // ----- picture guide: ten panels, each a small drawing in inline SVG -----
+    // ----- picture guide: twenty panels, each a small drawing in inline SVG -----
     // The drawings use only fixed text and colours (no image files, no network).
     var G_GOLD = '#c9a46a';
     var G_GOLD_HI = '#ffd166';
@@ -1354,6 +1354,36 @@
     }
     function gPhoneBtn(label, x, y) {
       return gRect(x, y, 38, 36, 6, G_KEY) + gText(x + 19, y + 22, label, 11, G_INK, 600);
+    }
+    // A square grid of n by n small rooms, from the top left corner (x, y).
+    function gGrid(x, y, n, cell, gap, fill, edge) {
+      var s = '';
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          s += gRect(x + c * (cell + gap), y + r * (cell + gap), cell, cell, 2, fill, edge, 1);
+        }
+      }
+      return s;
+    }
+    function gPts(list) {
+      return list.map(function (p) { return p[0] + ',' + p[1]; }).join(' ');
+    }
+    // A small room scene in one look's colours. The colours come from LOOK_THEMES, the ones the game draws.
+    function gTile(x0, y0, w, h, t) {
+      var L = x0, R = x0 + w, T = y0, B = y0 + h;
+      return gRect(L, T, w, h, 8, t.canvas, G_EDGE, 1.5) +
+        gShape(gPts([[L, T], [R, T], [R - 14, T + 18], [L + 14, T + 18]]), t.ceiling) +
+        gShape(gPts([[L, T + 18], [L + 14, T + 18], [L + 14, T + 70], [L, T + 88]]), t.side) +
+        gShape(gPts([[R, T + 18], [R - 14, T + 18], [R - 14, T + 70], [R, T + 88]]), t.side) +
+        gShape(gPts([[L, T + 88], [L + 14, T + 70], [R - 14, T + 70], [R, T + 88], [R, B], [L, B]]), t.floor) +
+        gRect(L + 14, T + 18, w - 28, 52, 0, t.wall) +
+        gRect(L + w / 2 - 9, T + 34, 18, 36, 2, t.door, t.frame, 2);
+    }
+    // A medal: a gold disc with a ribbon, centred on (cx, cy).
+    function gMedal(cx, cy, r) {
+      return gCircle(cx, cy, r, G_GOLD, '#8a6d3b', 1.5) + gCircle(cx, cy, r * 0.6, 'none', G_DARK, 1.5) +
+        gShape(gPts([[cx - r * 0.5, cy + r * 0.8], [cx - r * 0.15, cy + r * 0.8], [cx - r * 0.35, cy + r * 1.5]]), G_WALL) +
+        gShape(gPts([[cx + r * 0.15, cy + r * 0.8], [cx + r * 0.5, cy + r * 0.8], [cx + r * 0.35, cy + r * 1.5]]), G_WALL);
     }
 
     var GUIDE = [
@@ -1508,6 +1538,143 @@
             return cells;
           })() +
           gText(262, 144, '4 by 4', 13, G_INK, 700) + gText(262, 160, 'bigger house', 11, G_MUTED, 400))
+      },
+      {
+        title: "Today's house",
+        text: "Today's house is the same five-level house for everyone who plays today. Tomorrow brings a new one.",
+        art: gArt("A calendar card for Today's house, with five rooms numbered 1 to 5.",
+          gRect(20, 16, 280, 148, 10, G_CARD, G_EDGE, 1.5) +
+          gRect(20, 16, 280, 34, 10, G_GOLD) +
+          gText(160, 39, "Today's house", 15, G_DARK, 700) +
+          (function () {
+            var rooms = '';
+            for (var i = 0; i < 5; i++) {
+              rooms += gRect(36 + i * 52, 70, 40, 60, 6, G_FLOOR, G_EDGE, 1.5) +
+                gText(56 + i * 52, 106, String(i + 1), 14, G_INK, 700);
+            }
+            return rooms;
+          })() +
+          gText(160, 152, 'Level 1 to level 5', 12, G_MUTED, 400))
+      },
+      {
+        title: "Today's house streak",
+        text: "Win all five levels of Today's house to count a day. Each day in a row adds one, and a missed day starts the count again at 1.",
+        art: gArt("Three days won, then a missed day.",
+          (function () {
+            var days = '';
+            for (var i = 0; i < 3; i++) {
+              var x = 24 + i * 70;
+              days += gRect(x, 40, 60, 60, 8, G_GOLD, '#8a6d3b', 1.5) +
+                gPoly((x + 14) + ',70 ' + (x + 26) + ',82 ' + (x + 46) + ',58', G_DARK, 5) +
+                gText(x + 30, 120, 'Day ' + (i + 1), 12, G_INK, 600);
+            }
+            return days;
+          })() +
+          gRect(234, 40, 60, 60, 8, 'none', G_GREY, 2) +
+          gText(264, 120, 'Missed', 12, G_MUTED, 600) +
+          gText(160, 160, 'Missed day: streak starts again at 1', 12, G_GOLD_HI, 600))
+      },
+      {
+        title: 'Rush mode',
+        text: 'Rush mode is an endless run. Each house you win is harder than the one before. The first house you lose ends the run, and your best score is saved.',
+        art: gArt('Three houses in a row, each bigger than the one before.',
+          gGrid(10, 56, 3, 20, 4, G_FLOOR, G_EDGE) +
+          gLine(84, 84, 100, 84, G_GOLD, 3) + gShape('98,77 106,84 98,91', G_GOLD) +
+          gGrid(112, 56, 4, 14, 4, G_FLOOR, G_EDGE) +
+          gLine(186, 84, 202, 84, G_GOLD, 3) + gShape('200,77 208,84 200,91', G_GOLD) +
+          gGrid(214, 60, 5, 10, 3, G_FLOOR, G_EDGE) +
+          gText(44, 148, 'House 1', 12, G_INK, 600) +
+          gText(146, 148, 'House 4', 12, G_INK, 600) +
+          gText(245, 148, 'House 8', 12, G_INK, 600) +
+          gText(160, 172, 'Lose one house and the run ends', 12, G_MUTED, 400))
+      },
+      {
+        title: 'Badges',
+        text: 'Five badges are saved in this browser. Each one is earned once, and the start screen lists the ones you have.',
+        art: gArt('Five medals: First delivery, Clean hands, Three stars, Today\'s courier and House master.',
+          gMedal(60, 44, 20) + gText(60, 86, 'First delivery', 11, G_INK, 600) +
+          gMedal(160, 44, 20) + gText(160, 86, 'Clean hands', 11, G_INK, 600) +
+          gMedal(260, 44, 20) + gText(260, 86, 'Three stars', 11, G_INK, 600) +
+          gMedal(110, 124, 20) + gText(110, 166, "Today's courier", 11, G_INK, 600) +
+          gMedal(210, 124, 20) + gText(210, 166, 'House master', 11, G_INK, 600))
+      },
+      {
+        title: 'How badges are earned',
+        text: "Each badge is earned once. Today's courier is earned by winning any level played in Today's house, and Rush houses earn no badges.",
+        art: gArt('A list of the five badge rules.',
+          gRect(12, 14, 296, 152, 10, G_CARD, G_EDGE, 1.5) +
+          gText(28, 40, 'First delivery: win any level', 12, G_INK, 600, 'start') +
+          gText(28, 68, 'Clean hands: win with no wrong drops', 12, G_INK, 600, 'start') +
+          gText(28, 96, 'Three stars: three stars on a level', 12, G_INK, 600, 'start') +
+          gText(28, 124, "Today's courier: any win in Today's house", 12, G_INK, 600, 'start') +
+          gText(28, 152, 'House master: win level 5', 12, G_INK, 600, 'start'))
+      },
+      {
+        title: 'Share',
+        text: 'The end screen has a Share button. It copies one short line with your result. If copying is not allowed, a box shows the line so you can copy it by hand.',
+        art: gArt('The Share button, with an arrow to a card holding the copied line.',
+          gRect(16, 60, 84, 40, 10, G_GOLD) + gText(58, 85, 'Share', 14, G_DARK, 700) +
+          gLine(106, 80, 134, 80, G_GOLD_HI, 3) + gShape('134,73 146,80 134,87', G_GOLD_HI) +
+          gRect(156, 20, 148, 140, 10, G_SCREEN, G_GOLD, 2.5) +
+          gText(230, 48, 'Ghost Courier:', 11, G_MUTED, 400) +
+          gText(230, 68, 'level 1 done,', 12, G_INK, 600) +
+          gText(230, 86, '3 of 3 stars,', 12, G_INK, 600) +
+          gText(230, 104, 'score 1370.', 12, G_INK, 600) +
+          gText(230, 140, 'Copied', 12, G_OK_TXT, 700))
+      },
+      {
+        title: 'Three looks',
+        text: 'Pick Day, Night or Cosy on the start screen. The look only changes the colours, and the rules are the same in all three.',
+        art: gArt('Three versions of the same room, in the Day, Night and Cosy colours.',
+          gTile(12, 30, 88, 112, LOOK_THEMES.day) +
+          gTile(116, 30, 88, 112, LOOK_THEMES.night) +
+          gTile(220, 30, 88, 112, LOOK_THEMES.cosy) +
+          gText(56, 166, 'Day', 14, G_INK, 700) +
+          gText(160, 166, 'Night', 14, G_INK, 700) +
+          gText(264, 166, 'Cosy', 14, G_INK, 700))
+      },
+      {
+        title: 'Difficulty: time and swaps',
+        text: 'Pick Easy, Normal or Hard on the start screen. Easy gives more time and slower swaps, and Hard gives less time and faster swaps.',
+        art: gArt('Three clocks for level 1: Easy 117 seconds, Normal 90 seconds and Hard 72 seconds.',
+          gText(160, 14, 'Level 1: time, and how often rooms swap', 11, G_MUTED, 400) +
+          [['Easy', '117', '10.4'], ['Normal', '90', '8'], ['Hard', '72', '6.4']].map(function (d, i) {
+            var x = 12 + i * 102;
+            return gRect(x, 24, 92, 146, 8, G_CARD, G_EDGE, 1.5) +
+              gText(x + 46, 50, d[0], 14, G_GOLD_HI, 700) +
+              gCircle(x + 46, 82, 15, G_SCREEN, G_INK, 2.5) +
+              gLine(x + 46, 82, x + 46, 72, G_INK, 2.5) + gLine(x + 46, 82, x + 55, 88, G_INK, 2.5) +
+              gText(x + 46, 128, d[1] + ' s', 14, G_INK, 700) +
+              gText(x + 46, 150, 'swap ' + d[2] + ' s', 11, G_MUTED, 400);
+          }).join(''))
+      },
+      {
+        title: 'Difficulty: addresses and scores',
+        text: 'On levels 1 and 2, Easy adds one address and Hard takes one away. Levels 3 to 5 keep their addresses, and each difficulty keeps its own high score.',
+        art: gArt('Addresses on levels 1 and 2 for Easy, Normal and Hard.',
+          gText(160, 18, 'Addresses on levels 1 and 2', 12, G_MUTED, 400) +
+          [['Easy', '4 and 6'], ['Normal', '3 and 5'], ['Hard', '2 and 4']].map(function (d, i) {
+            var y = 28 + i * 46;
+            return gRect(24, y, 272, 38, 8, G_CARD, G_EDGE, 1.5) +
+              gText(40, y + 24, d[0], 14, G_GOLD_HI, 700, 'start') +
+              gText(280, y + 24, d[1], 13, G_INK, 600, 'end');
+          }).join('') +
+          gText(160, 174, 'Each difficulty: its own high score', 12, G_INK, 600))
+      },
+      {
+        title: 'Sound and mute',
+        text: 'Sounds play for each turn, each drop and a finished level. Tap the Sound button under the game to mute or unmute them.',
+        art: gArt('Two sound cards: one with the sound on, and one with the sound muted.',
+          gRect(12, 20, 140, 140, 10, G_CARD, G_EDGE, 1.5) +
+          gText(82, 42, 'Sound: on', 13, G_GOLD_HI, 700) +
+          gRect(34, 70, 16, 30, 2, G_INK) + gShape('50,70 74,50 74,130 50,110', G_INK) +
+          gPath('M84 64 Q96 85 84 106', G_GOLD_HI, 3) + gPath('M98 52 Q118 85 98 118', G_GOLD_HI, 3) +
+          gText(82, 146, 'Blips and chimes', 11, G_MUTED, 400) +
+          gRect(168, 20, 140, 140, 10, G_CARD, G_EDGE, 1.5) +
+          gText(238, 42, 'Sound: off', 13, G_INK, 700) +
+          gRect(190, 70, 16, 30, 2, G_GREY) + gShape('206,70 230,50 230,130 206,110', G_GREY) +
+          gLine(200, 62, 262, 130, BAD, 5) +
+          gText(238, 146, 'Muted', 11, G_MUTED, 400))
       }
     ];
     var dotButtons = [];

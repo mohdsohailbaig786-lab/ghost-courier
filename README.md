@@ -22,8 +22,8 @@ the keys. The game pauses while the panel is open.
 ## Picture guide
 
 The start screen has a **Picture guide** button, and so does the **How to play**
-panel. The guide is ten panels, one step at a time. Each panel has a small drawing
-and one or two plain sentences:
+panel. The guide is twenty panels, one step at a time, and it covers every feature
+of the game. Each panel has a small drawing and one or two plain sentences:
 
 1. The goal: deliver to every address on your list before the clock runs out.
 2. The house plan: the rooms by number, and the rooms on your list.
@@ -35,6 +35,16 @@ and one or two plain sentences:
 8. Controls for the keyboard and for a phone.
 9. Hints, pause and the speed bonus.
 10. Later levels: locked rooms and keys, fragile parcels, and the 4 by 4 house.
+11. Today's house: the same five-level house for everyone who plays today.
+12. Today's house streak: win all five levels on a day to count it.
+13. Rush mode: an endless run that gets harder, ending at the first lost house.
+14. Badges: five badges, each earned once.
+15. How badges are earned: the exact rule for each badge.
+16. Share: copies one short line, or shows it in a box to copy by hand.
+17. Three looks: Day, Night and Cosy.
+18. Difficulty: time and how often rooms swap, on Easy, Normal and Hard.
+19. Difficulty: addresses on levels 1 and 2, and a high score for each difficulty.
+20. Sound and mute.
 
 Use **Next** and **Back** to move, or tap a dot to go to that panel. The
 keyboard arrow keys also move between panels. **Close** goes back to the start
