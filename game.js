@@ -5,7 +5,7 @@
  * In the browser the same file also draws the game on a canvas.
  *
  * The house is a square grid of positions: 3 x 3 on levels 1 to 3, 4 x 4 on
- * level 4. Every position is a room, and each room has a room number shown
+ * levels 4 and 5. Every position is a room, and each room has a room number shown
  * on the plate of its door. Neighbouring rooms are joined by doors; outside
  * walls are solid.
  *
@@ -23,26 +23,39 @@
     { name: 'west', dr: 0, dc: -1 }
   ];
   var DROP_PENALTY = 10; // seconds lost for a drop in a room that is not on the list
+  // Scoring: each delivery earns DELIVERY points, each wrong drop takes WRONG away
+  // (a level never scores below zero), and finishing a level adds PER_SECOND for
+  // every second left plus CLEAN when there were no wrong drops.
+  var SCORE = { DELIVERY: 100, WRONG: 50, PER_SECOND: 10, CLEAN: 200 };
+  var HIGH_SCORE_KEY = 'ghostCourier.highScore';
+  var MUTE_KEY = 'ghostCourier.muted';
+
+  // locks: how many locked rooms there are. Each one has its own key in another room.
   var LEVELS = [
     {
       name: 'Level 1', size: 3, addresses: 3, time: 90, shuffleEvery: 8, study: 0,
-      tutorial: true, locked: false, fragile: false,
+      tutorial: true, locks: 0, fragile: false,
       news: 'A short guided first round. The clock waits until you start.'
     },
     {
       name: 'Level 2', size: 3, addresses: 5, time: 85, shuffleEvery: 5, study: 10,
-      tutorial: false, locked: false, fragile: false,
+      tutorial: false, locks: 0, fragile: false,
       news: 'More addresses, and the rooms swap faster.'
     },
     {
       name: 'Level 3', size: 3, addresses: 5, time: 85, shuffleEvery: 4, study: 12,
-      tutorial: false, locked: true, fragile: false,
+      tutorial: false, locks: 1, fragile: false,
       news: 'New: a locked room. Walk into the key room first, then into the locked room.'
     },
     {
       name: 'Level 4', size: 4, addresses: 6, time: 110, shuffleEvery: 3.5, study: 14,
-      tutorial: false, locked: true, fragile: true,
+      tutorial: false, locks: 1, fragile: true,
       news: 'New: a 4 by 4 house, and a fragile parcel. A wrong drop breaks it and ends the level.'
+    },
+    {
+      name: 'Level 5', size: 4, addresses: 7, time: 95, shuffleEvery: 3, study: 15,
+      tutorial: false, locks: 2, fragile: true,
+      news: 'New: two locked rooms, each with its own key. Still a fragile parcel, a shorter clock and faster swaps.'
     }
   ];
 
@@ -85,9 +98,18 @@
     state.events.push({ type: type, room: room || 0 });
   }
 
-  // A locked room can be entered only once the courier carries the key.
+  // The lock on a room number, or null when that room is not locked.
+  function lockAt(state, room) {
+    for (var i = 0; i < state.locks.length; i++) {
+      if (state.locks[i].room === room) return state.locks[i];
+    }
+    return null;
+  }
+
+  // A locked room can be entered only once the courier carries its key.
   function canEnter(state, pos) {
-    return !(state.layout[pos] === state.lockedRoom && !state.hasKey);
+    var lock = lockAt(state, state.layout[pos]);
+    return !lock || lock.keyHeld;
   }
 
   function startLevel(index, rng) {
@@ -101,15 +123,18 @@
     var layout = shuffleList(all, rng);      // layout[position] = room number
     var start = layout[centre];
     var others = shuffleList(layout.filter(function (x) { return x !== start; }), rng);
-    var lockedRoom = 0;
-    var keyRoom = 0;
+    var locks = [];
     var addresses;
-    if (cfg.locked) {
-      // The locked room is one of the addresses. The key sits in another room
-      // (never the start room) and is not an address, so the trip to it is extra.
-      lockedRoom = others[0];
-      keyRoom = others[1];
-      addresses = [lockedRoom].concat(others.slice(2, 2 + cfg.addresses - 1));
+    if (cfg.locks > 0) {
+      // Each locked room is one of the addresses. Its key sits in another room
+      // (never the start room, never a locked room or another key room) and is
+      // not an address, so the trip to it is extra.
+      for (var k = 0; k < cfg.locks; k++) {
+        locks.push({ room: others[k], keyRoom: others[cfg.locks + k], keyHeld: false, open: false });
+      }
+      var lockRooms = locks.map(function (l) { return l.room; });
+      var rest = others.slice(2 * cfg.locks);
+      addresses = lockRooms.concat(rest.slice(0, cfg.addresses - cfg.locks));
     } else {
       addresses = others.slice(0, cfg.addresses);
     }
@@ -133,10 +158,7 @@
       studyLeft: cfg.study > 0 ? cfg.study : null, // null: wait for the player to press start
       tutorial: cfg.tutorial,
       tutorialStep: 0,                             // 1 look, 2 walk, 3 drop, 0 done or off
-      lockedRoom: lockedRoom,                      // 0 when the level has no lock
-      keyRoom: keyRoom,
-      hasKey: false,
-      lockOpen: false,
+      locks: locks,                                // [{ room, keyRoom, keyHeld, open }]; empty when no lock
       fragile: cfg.fragile,
       endReason: '',                               // 'time' or 'broken' when lost
       status: 'study', // study -> playing -> won | lost
@@ -185,12 +207,15 @@
     state.pos = next;
     var room = state.layout[next];
     emit(state, 'walk', room);
-    if (room === state.keyRoom && !state.hasKey) {
-      state.hasKey = true;
-      emit(state, 'key', room);
-    }
-    if (room === state.lockedRoom && !state.lockOpen) {
-      state.lockOpen = true;
+    state.locks.forEach(function (lock) {
+      if (room === lock.keyRoom && !lock.keyHeld) {
+        lock.keyHeld = true;
+        emit(state, 'key', room);
+      }
+    });
+    var here = lockAt(state, room);
+    if (here && !here.open) {
+      here.open = true;
       emit(state, 'unlock', room);
     }
     if (state.tutorialStep === 2) state.tutorialStep = 3;
@@ -294,10 +319,185 @@
     return stars;
   }
 
+  // ---------- score and high score (pure, testable) ----------
+
+  // Points on the current level so far. After a win, the time bonus and the
+  // clean bonus are added. A level never scores below zero.
+  function levelScore(state) {
+    if (state.status === 'study') return 0;
+    var pts = state.delivered.length * SCORE.DELIVERY - state.penalties * SCORE.WRONG;
+    if (state.status === 'won') {
+      pts += Math.floor(state.timeLeft) * SCORE.PER_SECOND;
+      if (state.penalties === 0) pts += SCORE.CLEAN;
+    }
+    return Math.max(0, pts);
+  }
+
+  // The high score kept in storage (localStorage in the browser), or 0.
+  function readHighScore(store) {
+    try {
+      var v = parseInt(store.getItem(HIGH_SCORE_KEY), 10);
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // Keeps the larger of the stored high score and score, and returns the best now.
+  function saveHighScore(store, score) {
+    var best = readHighScore(store);
+    if (score > best) {
+      try {
+        store.setItem(HIGH_SCORE_KEY, String(score));
+      } catch (e) {
+        // storage blocked or full: the best is still kept for this visit
+      }
+      best = score;
+    }
+    return best;
+  }
+
+  // A run is one game from level 1: the points of the levels won so far.
+  function newRun(store) {
+    return { total: 0, best: readHighScore(store), newBest: false };
+  }
+
+  // Call once when a level is won. Adds the level's points to the run and saves
+  // a new high score when the run beats it. Returns the points the level added.
+  function recordWin(run, state, store) {
+    if (state.status !== 'won') return 0;
+    var gained = levelScore(state);
+    run.total += gained;
+    run.newBest = run.total > run.best;
+    run.best = saveHighScore(store, run.total);
+    return gained;
+  }
+
+  function readMuted(store) {
+    try {
+      return store.getItem(MUTE_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function writeMuted(store, muted) {
+    try {
+      store.setItem(MUTE_KEY, muted ? '1' : '0');
+    } catch (e) {
+      // not saved: the choice still holds for this visit
+    }
+  }
+
+  // ---------- sound (pure plans; the browser draws them with the Web Audio API) ----------
+
+  // Each note: t start (s), f frequency (Hz), f2 optional slide-to frequency,
+  // d length (s), wave shape, v loudness, cut optional low-pass cut-off (Hz).
+  var SOUND_PLANS = {
+    turn: [
+      { t: 0, f: 720, f2: 960, d: 0.06, wave: 'triangle', v: 0.10 }
+    ],
+    chime: [
+      { t: 0, f: 1046.5, d: 0.9, wave: 'sine', v: 0.14 },
+      { t: 0.07, f: 1568, d: 0.8, wave: 'sine', v: 0.07 }
+    ],
+    buzz: [
+      { t: 0, f: 150, f2: 95, d: 0.38, wave: 'sawtooth', v: 0.11, cut: 380 }
+    ],
+    fanfare: [
+      { t: 0, f: 523.25, d: 0.12, wave: 'triangle', v: 0.14 },
+      { t: 0.13, f: 659.25, d: 0.12, wave: 'triangle', v: 0.14 },
+      { t: 0.26, f: 783.99, d: 0.12, wave: 'triangle', v: 0.14 },
+      { t: 0.39, f: 1046.5, d: 0.55, wave: 'triangle', v: 0.16 },
+      { t: 0.39, f: 783.99, d: 0.55, wave: 'triangle', v: 0.08 }
+    ]
+  };
+
+  // makeContext builds the audio context. Nothing is built or played until
+  // unlock() runs, which the browser calls on the player's first tap or key press.
+  function createSound(makeContext, muted) {
+    var ctx = null;
+    var quiet = !!muted;
+
+    function unlock() {
+      if (!ctx && makeContext) {
+        try {
+          ctx = makeContext() || null;
+        } catch (e) {
+          ctx = null;
+        }
+      }
+      if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        try {
+          var p = ctx.resume();
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {
+          // the browser keeps it suspended; nothing to do
+        }
+      }
+      return !!ctx;
+    }
+
+    function play(name) {
+      var plan = SOUND_PLANS[name];
+      if (!ctx || quiet || !plan) return false;
+      var now = ctx.currentTime;
+      try {
+        plan.forEach(function (n) {
+          var start = now + n.t;
+          var osc = ctx.createOscillator();
+          var amp = ctx.createGain();
+          osc.type = n.wave;
+          osc.frequency.setValueAtTime(n.f, start);
+          if (n.f2) osc.frequency.exponentialRampToValueAtTime(n.f2, start + n.d);
+          amp.gain.setValueAtTime(0.0001, start);
+          amp.gain.exponentialRampToValueAtTime(n.v, start + 0.01);
+          amp.gain.exponentialRampToValueAtTime(0.0001, start + n.d);
+          osc.connect(amp);
+          if (n.cut) {
+            var lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.value = n.cut;
+            amp.connect(lp);
+            lp.connect(ctx.destination);
+          } else {
+            amp.connect(ctx.destination);
+          }
+          osc.start(start);
+          osc.stop(start + n.d + 0.05);
+        });
+      } catch (e) {
+        return false;
+      }
+      return true;
+    }
+
+    return {
+      unlock: unlock,
+      play: play,
+      setMuted: function (m) { quiet = !!m; return quiet; },
+      isMuted: function () { return quiet; },
+      isReady: function () { return !!ctx; }
+    };
+  }
+
   var api = {
     DIRS: DIRS,
     LEVELS: LEVELS,
     DROP_PENALTY: DROP_PENALTY,
+    SCORE: SCORE,
+    SOUND_PLANS: SOUND_PLANS,
+    HIGH_SCORE_KEY: HIGH_SCORE_KEY,
+    MUTE_KEY: MUTE_KEY,
+    lockAt: lockAt,
+    levelScore: levelScore,
+    readHighScore: readHighScore,
+    saveHighScore: saveHighScore,
+    newRun: newRun,
+    recordWin: recordWin,
+    readMuted: readMuted,
+    writeMuted: writeMuted,
+    createSound: createSound,
     neighbour: neighbour,
     frontOf: frontOf,
     centreOf: centreOf,
@@ -365,7 +565,9 @@
       clock: byId('clock'),
       toDo: byId('to-deliver'),
       done: byId('delivered'),
+      score: byId('score'),
       extras: byId('extras'),
+      soundBtn: byId('sound-btn'),
       hint: byId('hint'),
       tutorial: byId('tutorial'),
       tutStep: byId('tut-step'),
@@ -397,8 +599,48 @@
     var fx = { flash: null, toast: null, walkT: -1e9, turnT: -1e9, tutDoneUntil: 0 };
     var lastAria = '';
 
+    // Storage can be missing or blocked (some private modes): the game still works without it.
+    var store = null;
+    try { store = window.localStorage; } catch (e) { store = null; }
+    var run = api.newRun(store);
+
+    function makeAudioContext() {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      return AC ? new AC() : null;
+    }
+    var sound = api.createSound(makeAudioContext, api.readMuted(store));
+    // The browser only allows sound after a tap or key press: the first one unlocks it.
+    function unlockSound() {
+      if (sound.unlock()) {
+        window.removeEventListener('pointerdown', unlockSound, true);
+        window.removeEventListener('keydown', unlockSound, true);
+      }
+    }
+    window.addEventListener('pointerdown', unlockSound, true);
+    window.addEventListener('keydown', unlockSound, true);
+
+    function refreshSoundButton() {
+      var muted = sound.isMuted();
+      setText(el.soundBtn, muted ? 'Sound: off' : 'Sound: on');
+      el.soundBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    el.soundBtn.addEventListener('click', function () {
+      sound.unlock();
+      var muted = !sound.isMuted();
+      sound.setMuted(muted);
+      api.writeMuted(store, muted);
+      refreshSoundButton();
+      el.soundBtn.blur();
+    });
+    refreshSoundButton();
+
     function list(nums) {
       return nums.length ? nums.join(', ') : 'none';
+    }
+
+    // Points of the whole game so far. A won level is already in run.total.
+    function scoreNow() {
+      return state.status === 'won' ? run.total : run.total + api.levelScore(state);
     }
 
     function setText(node, text) {
@@ -425,7 +667,10 @@
       if (state.status === 'study') {
         api.startNow(state);
       } else if (state.status === 'won') {
-        if (state.isLast) stars = [];
+        if (state.isLast) {
+          stars = [];
+          run = api.newRun(store); // a new game starts from level 1 with no points
+        }
         state = api.startLevel(state.isLast ? 0 : state.levelIndex + 1, rng);
       } else if (state.status === 'lost') {
         state = api.startLevel(state.levelIndex, rng);
@@ -538,11 +783,14 @@
       setText(el.toDo, 'To deliver: ' + list(state.remaining));
       setText(el.done, 'Delivered: ' + list(state.delivered) +
         (state.penalties ? '   Wrong drops: ' + state.penalties : ''));
+      setText(el.score, 'Score: ' + scoreNow() + '   High score: ' + run.best);
       var extra = [];
-      if (cfg.locked) {
-        extra.push(state.hasKey ? 'Key: in your bag' : 'Key: in Room ' + state.keyRoom);
-        extra.push('Locked room: ' + state.lockedRoom + (state.lockOpen ? ' (open)' : ''));
-      }
+      state.locks.forEach(function (lock) {
+        var what = lock.open ? 'open'
+          : lock.keyHeld ? 'key in your bag'
+          : 'key in Room ' + lock.keyRoom;
+        extra.push('Locked Room ' + lock.room + ': ' + what);
+      });
       if (state.fragile) extra.push('Fragile parcel: a wrong drop breaks it');
       setText(el.extras, extra.join('   '));
       el.extras.hidden = extra.length === 0;
@@ -550,8 +798,10 @@
 
     function hintText() {
       if (state.status !== 'playing' || state.tutorialStep > 0) return '';
-      if (state.lockedRoom && !state.hasKey) return 'Find the key: walk into Room ' + state.keyRoom + '.';
-      if (state.lockedRoom && !state.lockOpen) return 'Walk into locked Room ' + state.lockedRoom + ' to open it.';
+      var noKey = state.locks.filter(function (l) { return !l.keyHeld; });
+      if (noKey.length) return 'Find the key for locked Room ' + noKey[0].room + ': walk into Room ' + noKey[0].keyRoom + '.';
+      var notOpen = state.locks.filter(function (l) { return !l.open; });
+      if (notOpen.length) return 'Walk into locked Room ' + notOpen[0].room + ' to open it.';
       if (state.fragile) return 'Check the room number before you drop. A wrong drop breaks the parcel.';
       return 'Turn to read the door plates. Walk through a door to move.';
     }
@@ -592,20 +842,22 @@
           : ' Press the button when you are ready.';
         btn = cfg.tutorial ? 'Start the guided round' : 'Start now';
       } else if (state.status === 'won') {
+        var scoreLine = ' Score: ' + run.total + '.' + (run.newBest ? ' New high score!' : ' High score: ' + run.best + '.');
         if (state.isLast) {
-          title = 'All four levels done!';
-          text = 'Ghost Courier complete. Total stars: ' + totalStars() + ' of ' + (LEVELS.length * 3) + '.';
+          title = 'All ' + LEVELS.length + ' levels done!';
+          text = 'Ghost Courier complete. Total stars: ' + totalStars() + ' of ' + (LEVELS.length * 3) + '.' + scoreLine;
           btn = 'Play again';
         } else {
           title = cfg.name + ' complete!';
-          text = 'All parcels delivered. Time left: ' + Math.ceil(state.timeLeft) + ' s.';
+          text = 'All parcels delivered. Time left: ' + Math.ceil(state.timeLeft) + ' s.' + scoreLine;
           starText = starLine(api.starsFor(state));
           btn = 'Next level';
         }
       } else if (state.status === 'lost') {
         title = state.endReason === 'broken' ? 'The fragile parcel broke' : 'Out of time';
         text = (state.endReason === 'broken' ? 'A wrong drop breaks a fragile parcel. ' : '') +
-          'Still to deliver: ' + list(state.remaining) + '.';
+          'Still to deliver: ' + list(state.remaining) + '.' +
+          ' Score kept: ' + run.total + '. High score: ' + run.best + '.';
         btn = 'Try again';
       }
       if (!btn) {
@@ -722,7 +974,7 @@
           roundRect(x + 2, y + 2, cell - 4, cell - 4, 9);
           ctx.stroke();
         }
-        if (room === state.lockedRoom) {
+        if (api.lockAt(state, room)) {
           ctx.strokeStyle = BAD;
           ctx.lineWidth = 3;
           roundRect(x + 6, y + 6, cell - 12, cell - 12, 7);
@@ -735,15 +987,15 @@
         ctx.fillText(String(room), x + cell / 2, y + cell / 2 + 4);
         var tag = '';
         if (p === state.centre) tag = 'START';
-        else if (room === state.keyRoom) tag = 'KEY';
-        else if (room === state.lockedRoom) tag = 'LOCKED';
+        else if (state.locks.some(function (l) { return l.keyRoom === room; })) tag = 'KEY';
+        else if (api.lockAt(state, room)) tag = 'LOCKED';
         if (tag) {
           ctx.font = 'bold 11px system-ui, sans-serif';
           ctx.fillText(tag, x + cell / 2, y + cell - (size === 3 ? 14 : 11));
         }
       }
       var legend = 'White border: on your list.';
-      if (LEVELS[state.levelIndex].locked) legend += '  Red border: locked room.';
+      if (state.locks.length) legend += '  Red border: locked room.';
       ctx.fillStyle = '#c9d1e3';
       ctx.font = '13px system-ui, sans-serif';
       ctx.fillText(legend, W / 2, 392);
@@ -757,7 +1009,8 @@
       var right = api.neighbour(size, state.pos, api.turnRight(dir));
       var behind = api.neighbour(size, state.pos, api.turnAround(dir));
       var frontRoom = front >= 0 ? state.layout[front] : 0;
-      var frontLocked = frontRoom !== 0 && frontRoom === state.lockedRoom && !state.hasKey;
+      var frontLock = frontRoom !== 0 ? api.lockAt(state, frontRoom) : null;
+      var frontLocked = !!frontLock && !frontLock.keyHeld;
 
       // ceiling, side walls and floor, drawn in perspective
       poly([[0, 0], [640, 0], [490, 50], [150, 50], [0, 30]], '#222841');
@@ -949,26 +1202,34 @@
       evs.forEach(function (ev) {
         switch (ev.type) {
           case 'walk': fx.walkT = now; break;
-          case 'turn': fx.turnT = now; break;
+          case 'turn':
+            fx.turnT = now;
+            sound.play('turn');
+            break;
           case 'delivered':
             flash(GOOD, now);
-            toast('Delivered to Room ' + ev.room + '!', GOOD, now);
+            toast('Delivered to Room ' + ev.room + '! +' + api.SCORE.DELIVERY, GOOD, now);
+            // the last drop of a level plays the fanfare instead of the chime
+            if (state.status !== 'won') sound.play('chime');
             break;
           case 'tutorial-done':
             fx.tutDoneUntil = now + 4000;
             break;
           case 'tutorial-wrong':
             flash(WARN, now);
+            sound.play('buzz');
             toast(state.tutorialStep === 3
               ? 'Not on your list. No time lost while you learn.'
               : 'Not yet. Follow the steps above.', WARN, now);
             break;
           case 'wrong':
             flash(BAD, now);
-            toast('Wrong room. ' + api.DROP_PENALTY + ' seconds lost.', BAD, now);
+            sound.play('buzz');
+            toast('Wrong room. ' + api.DROP_PENALTY + ' seconds and ' + api.SCORE.WRONG + ' points lost.', BAD, now);
             break;
           case 'broken':
             flash(BAD, now);
+            sound.play('buzz');
             toast('The fragile parcel broke. Level over.', BAD, now);
             break;
           case 'locked':
@@ -999,6 +1260,8 @@
       if (state.status === 'won' && recordedState !== state) {
         recordedState = state;
         stars[state.levelIndex] = api.starsFor(state);
+        api.recordWin(run, state, store);
+        sound.play('fanfare');
       }
       handleEvents(now);
       refreshHud();

@@ -36,7 +36,33 @@ the keys. The game pauses while the panel is open.
 - The end screen shows the time left and a star rating: one star for finishing,
   one more with no wrong drops, and one more with at least a third of the time left.
 
-## The four levels
+## Score
+
+- Each delivery scores 100 points.
+- Each wrong drop takes 50 points away. A level never scores below zero.
+- Finishing a level adds 10 points for each second left, and 200 more if you had
+  no wrong drops.
+- The score for the whole game adds up the levels you win. If a level is lost,
+  its points are not kept. Play again after the last level starts a new game
+  from level 1.
+- The highest score is saved in this browser (in its local storage), so it is
+  still there the next time you open the game. Clearing the browser's site data
+  removes it.
+
+## Sound
+
+Sounds are made by the browser itself, so there are no sound files to download.
+
+- A short blip for each turn.
+- A soft chime for a correct drop.
+- A low buzz for a wrong drop, or when a fragile parcel breaks.
+- A short fanfare when you finish a level.
+
+Sound starts only after your first tap or key press, because browsers do not
+allow sound before that. Use the **Sound** button under the game to mute or
+unmute. Your choice is saved in this browser.
+
+## The five levels
 
 | Level | House | Addresses | Time | Rooms swap | What is new |
 | --- | --- | --- | --- | --- | --- |
@@ -44,6 +70,7 @@ the keys. The game pauses while the panel is open.
 | 2 | 3 x 3 | 5 | 85 s | every 5 s | More addresses, faster swaps |
 | 3 | 3 x 3 | 5 | 85 s | every 4 s | Locked room. Find the key in another room first. |
 | 4 | 4 x 4 | 6 | 110 s | every 3.5 s | Fragile parcel: a wrong drop ends the level |
+| 5 | 4 x 4 | 7 | 95 s | every 3 s | Two locked rooms, each with its own key. Fragile parcel. |
 
 On level 3 one of the addresses is a locked room, marked with a red border on the
 plan. Its key is in another room that is not on your list. Walk into the key room
@@ -52,7 +79,11 @@ to take the key, then walk into the locked room.
 On level 4 the parcel is fragile. A drop in a room that is not on your list breaks
 it, and the level is over at once.
 
-Winning a level takes you to the next one. Finish level 4 to complete the game.
+Level 5 is the hardest. It has two locked rooms, each with its own key, so you
+may have to fetch a key and come back. The parcel is fragile, the clock is
+shorter, and the rooms swap every 3 seconds.
+
+Winning a level takes you to the next one. Finish level 5 to complete the game.
 
 ## Controls
 
@@ -66,6 +97,7 @@ Winning a level takes you to the next one. Finish level 4 to complete the game.
 | Start, next level, or try again | Space or Enter | Tap the button under the game |
 | Restart the level | R | "Restart level" button |
 | Open or close "How to play" | H or Escape | "How to play" button |
+| Mute or unmute sound | (none) | "Sound" button |
 
 ## How to run
 
@@ -86,6 +118,11 @@ when it is loaded outside the page:
 ```
 node -e "const g=require('./game.js'); console.log(g.LEVELS.length)"
 ```
+
+The score, high score, mute setting and sound rules are exported the same way
+(`levelScore`, `readHighScore`, `saveHighScore`, `readMuted`, `writeMuted`,
+`createSound`). The sound engine takes a context factory, so a test can check that
+nothing plays before the first tap without a real audio device.
 
 ## License
 

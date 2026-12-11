@@ -18,6 +18,7 @@
       </div>
       <div id="to-deliver" class="hud-line">To deliver:</div>
       <div id="delivered" class="hud-line">Delivered: none</div>
+      <div id="score" class="hud-line">Score: 0   High score: 0</div>
       <div id="extras" class="hud-line" hidden></div>
     </header>
 
@@ -50,6 +51,7 @@
     <div class="row-buttons">
       <button id="help-btn" class="secondary" type="button">How to play</button>
       <button id="restart-btn" class="secondary" type="button">Restart level</button>
+      <button id="sound-btn" class="secondary" type="button" aria-pressed="false">Sound: on</button>
     </div>
 
     <section id="help" class="panel help-panel" aria-label="How to play" hidden>
@@ -59,10 +61,14 @@
       <ul>
         <li>Turn left or right to look at the doors. A door in front glows when you face it.</li>
         <li>Walk forward through the door in front of you.</li>
-        <li>Drop the parcel when you are in a room on your list. A wrong drop costs 10 seconds.</li>
+        <li>Drop the parcel when you are in a room on your list. A wrong drop costs 10 seconds and 50 points.</li>
+        <li>Each delivery scores 100 points. Finishing a level adds 10 points for each second left, and 200 more if you had no wrong drops.</li>
         <li>Level 1 has a guided round that waits for each step. Level 2 adds more addresses. Level 3 has a locked room: find the key first.
-          Level 4 is a 4 by 4 house with a fragile parcel: a wrong drop ends the level.</li>
-        <li>The end screen shows time left and up to three stars.</li>
+          Level 4 is a 4 by 4 house with a fragile parcel: a wrong drop ends the level.
+          Level 5 has two locked rooms, each with its own key, and a shorter clock.</li>
+        <li>The end screen shows time left, stars and your score. The best score is saved in this browser.</li>
+        <li>Sound: a blip for a turn, a chime for a drop, a low buzz for a wrong drop, and a fanfare for finishing a level.
+          Use the Sound button to mute. Sound starts after your first tap or key press.</li>
       </ul>
       <p class="keys">Keyboard: Left or A turn left, Right or D turn right, Up or W walk forward,
         Down or S turn around, Space or E drop, R restart, H or Escape close help.</p>
