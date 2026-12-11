@@ -71,6 +71,23 @@
     }
   ];
 
+  // Difficulty. Normal is the game as it was. Easy and Hard scale the clock and the
+  // room swap gap by factor (time = round(time * factor), gap = gap * factor). On levels
+  // 1 and 2 they also change the number of addresses by `addresses`. Each difficulty keeps
+  // its own high score under its own key. Rush and Today's house follow the same rules.
+  var DIFFICULTIES = {
+    easy: { name: 'Easy', factor: 1.3, addresses: 1, key: 'ghostCourier.highScore.easy',
+      blurb: 'more time, slower swaps, and one more address on levels 1 and 2' },
+    normal: { name: 'Normal', factor: 1, addresses: 0, key: HIGH_SCORE_KEY,
+      blurb: 'the standard game' },
+    hard: { name: 'Hard', factor: 0.8, addresses: -1, key: 'ghostCourier.highScore.hard',
+      blurb: 'less time, faster swaps, and one address fewer on levels 1 and 2' }
+  };
+  var DIFFICULTY_KEY = 'ghostCourier.difficulty';
+  var LOOK_NAMES = ['day', 'night', 'cosy'];
+  var LOOK_KEY = 'ghostCourier.look';
+  var STREAK_KEY = 'ghostCourier.streak';
+
   // ---------- rules (pure, testable) ----------
 
   // Position reached from pos by walking in dir, or -1 when that is an outside wall.
@@ -125,9 +142,9 @@
   }
 
   // custom: a Rush house from rushHouse(index). Without it the level is LEVELS[index].
-  function startLevel(index, rng, custom) {
+  function startLevel(index, rng, custom, difficulty) {
     rng = rng || Math.random;
-    var cfg = custom || LEVELS[index];
+    var cfg = custom || levelConfig(index, difficulty);
     var size = cfg.size;
     var count = size * size;
     var centre = centreOf(size);
@@ -158,6 +175,7 @@
       rush: !!custom,                              // true for a Rush house
       isLast: !custom && index === LEVELS.length - 1,
       levelTime: cfg.time,                         // the full clock of this house
+      difficulty: difficultyOf(difficulty),        // which high score this level counts for
       size: size,
       centre: centre,
       layout: layout,
@@ -494,10 +512,24 @@
     return Math.max(0, pts);
   }
 
-  // The high score kept in storage (localStorage in the browser), or 0.
-  function readHighScore(store) {
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  // A known difficulty name, or 'normal' for anything else (including a missing value).
+  function difficultyOf(name) {
+    return hasOwn(DIFFICULTIES, name) ? name : 'normal';
+  }
+
+  // The storage key of a difficulty's high score. Normal keeps the original key.
+  function highScoreKey(difficulty) {
+    return DIFFICULTIES[difficultyOf(difficulty)].key;
+  }
+
+  // The high score kept in storage for a difficulty (localStorage in the browser), or 0.
+  function readHighScore(store, difficulty) {
     try {
-      var v = parseInt(store.getItem(HIGH_SCORE_KEY), 10);
+      var v = parseInt(store.getItem(highScoreKey(difficulty)), 10);
       return isFinite(v) && v > 0 ? v : 0;
     } catch (e) {
       return 0;
@@ -505,11 +537,11 @@
   }
 
   // Keeps the larger of the stored high score and score, and returns the best now.
-  function saveHighScore(store, score) {
-    var best = readHighScore(store);
+  function saveHighScore(store, score, difficulty) {
+    var best = readHighScore(store, difficulty);
     if (score > best) {
       try {
-        store.setItem(HIGH_SCORE_KEY, String(score));
+        store.setItem(highScoreKey(difficulty), String(score));
       } catch (e) {
         // storage blocked or full: the best is still kept for this visit
       }
@@ -519,19 +551,118 @@
   }
 
   // A run is one game from level 1: the points of the levels won so far.
-  function newRun(store) {
-    return { total: 0, best: readHighScore(store), newBest: false };
+  function newRun(store, difficulty) {
+    return { total: 0, best: readHighScore(store, difficulty), newBest: false };
   }
 
   // Call once when a level is won. Adds the level's points to the run and saves
-  // a new high score when the run beats it. Returns the points the level added.
+  // a new high score (for the level's difficulty) when the run beats it.
+  // Returns the points the level added.
   function recordWin(run, state, store) {
     if (state.status !== 'won') return 0;
     var gained = levelScore(state);
     run.total += gained;
     run.newBest = run.total > run.best;
-    run.best = saveHighScore(store, run.total);
+    run.best = saveHighScore(store, run.total, state.difficulty);
     return gained;
+  }
+
+  // ---------- difficulty, looks and the daily streak (pure, testable) ----------
+
+  // The config of a level at a difficulty. Easy and Hard scale the clock and the swap
+  // gap; levels 1 and 2 (index 0 and 1) also get more or fewer addresses.
+  function levelConfig(index, difficulty) {
+    var base = LEVELS[index];
+    var d = DIFFICULTIES[difficultyOf(difficulty)];
+    var cfg = {};
+    Object.keys(base).forEach(function (k) { cfg[k] = base[k]; });
+    cfg.time = Math.round(base.time * d.factor);
+    cfg.shuffleEvery = Math.round(base.shuffleEvery * d.factor * 100) / 100;
+    if (index < 2) cfg.addresses = base.addresses + d.addresses;
+    return cfg;
+  }
+
+  // The difficulty saved in storage, or 'normal'.
+  function readDifficulty(store) {
+    try {
+      return difficultyOf(store.getItem(DIFFICULTY_KEY));
+    } catch (e) {
+      return 'normal';
+    }
+  }
+
+  function writeDifficulty(store, name) {
+    try {
+      store.setItem(DIFFICULTY_KEY, difficultyOf(name));
+    } catch (e) {
+      // storage blocked: the choice lasts for this visit
+    }
+  }
+
+  // The look saved in storage: 'day', 'night' or 'cosy'. The default is 'night'.
+  function lookOf(name) {
+    return LOOK_NAMES.indexOf(name) >= 0 ? name : 'night';
+  }
+
+  function readLook(store) {
+    try {
+      return lookOf(store.getItem(LOOK_KEY));
+    } catch (e) {
+      return 'night';
+    }
+  }
+
+  function writeLook(store, name) {
+    try {
+      store.setItem(LOOK_KEY, lookOf(name));
+    } catch (e) {
+      // storage blocked: the look lasts for this visit
+    }
+  }
+
+  // The day before a day key ('YYYY-MM-DD'), by calendar arithmetic.
+  function previousDayKey(key) {
+    var p = String(key).split('-').map(Number);
+    return dayKey(new Date(p[0], p[1] - 1, p[2] - 1));
+  }
+
+  // The saved streak: { last, count }, where last is the latest day counted.
+  function readStreak(store) {
+    try {
+      var s = JSON.parse(store.getItem(STREAK_KEY) || 'null');
+      if (s && typeof s.last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.last) &&
+          isFinite(s.count) && s.count > 0) {
+        return { last: s.last, count: Math.floor(s.count) };
+      }
+    } catch (e) {
+      // missing or unreadable: no streak
+    }
+    return { last: '', count: 0 };
+  }
+
+  // Call when Today's house is won (its last level), with the day it was played for.
+  // The day after the last counted day extends the streak, a later day starts it again
+  // at 1, and a second win on the same day changes nothing. Returns the saved streak.
+  function streakAfterWin(store, day) {
+    var s = readStreak(store);
+    if (s.last === day) return s;
+    var next = { last: day, count: s.last === previousDayKey(day) ? s.count + 1 : 1 };
+    try {
+      store.setItem(STREAK_KEY, JSON.stringify(next));
+    } catch (e) {
+      // storage blocked: the streak is shown for this visit only
+    }
+    return next;
+  }
+
+  // The streak to show on a day: it counts while the last counted day is today or
+  // yesterday. After a missed day it is 0, and ended is true when there was one.
+  function currentStreak(store, today) {
+    var s = readStreak(store);
+    if (s.count > 0 && (s.last === today || s.last === previousDayKey(today))) {
+      return { count: s.count, ended: false };
+    }
+    return { count: 0, ended: s.count > 0 };
   }
 
   // ---------- badges, Rush and sharing (pure, testable) ----------
@@ -805,6 +936,22 @@
     seededRandom: seededRandom,
     dayKey: dayKey,
     dailyStreams: dailyStreams,
+    DIFFICULTIES: DIFFICULTIES,
+    DIFFICULTY_KEY: DIFFICULTY_KEY,
+    LOOK_NAMES: LOOK_NAMES,
+    LOOK_KEY: LOOK_KEY,
+    STREAK_KEY: STREAK_KEY,
+    difficultyOf: difficultyOf,
+    highScoreKey: highScoreKey,
+    levelConfig: levelConfig,
+    readDifficulty: readDifficulty,
+    writeDifficulty: writeDifficulty,
+    readLook: readLook,
+    writeLook: writeLook,
+    readStreak: readStreak,
+    streakAfterWin: streakAfterWin,
+    currentStreak: currentStreak,
+    previousDayKey: previousDayKey,
     readHighScore: readHighScore,
     saveHighScore: saveHighScore,
     newRun: newRun,
@@ -848,7 +995,21 @@
     var GOOD = '#3fbf6a';
     var BAD = '#e5484d';
     var WARN = '#ffd166';
-    var WALL = '#4b5470';
+    // The three looks. Only colours change: walls, doors, floors and the page. Night is the original look.
+    var LOOK_THEMES = {
+      day: {
+        page: '#17263a', canvas: '#2d4c6e', ceiling: '#3d6b9c', side: '#5583b5', floor: '#2e4f73',
+        wall: '#6f98c4', blank: '#7d9cc0', door: '#16283d', frame: '#e6c98f'
+      },
+      night: {
+        page: '#0d1020', canvas: '#141826', ceiling: '#222841', side: '#343c5c', floor: '#2b3245',
+        wall: '#4b5470', blank: '#5a6378', door: '#05060a', frame: '#c9a46a'
+      },
+      cosy: {
+        page: '#1d1410', canvas: '#2e2016', ceiling: '#4a3324', side: '#6b4a33', floor: '#3d2b20',
+        wall: '#7a5a3f', blank: '#8a6a4b', door: '#1a0f08', frame: '#d9a45f'
+      }
+    };
 
     var TUT = [
       null,
@@ -900,6 +1061,9 @@
       hintBtn: byId('hint-btn'),
       dailyBtn: byId('daily-btn'),
       badgeLine: byId('badge-line'),
+      streakLine: byId('streak-line'),
+      options: byId('options'),
+      difficultyLine: byId('difficulty-line'),
       rushBtn: byId('rush-btn'),
       rushExit: byId('rush-exit'),
       shareBtn: byId('share-btn'),
@@ -941,7 +1105,7 @@
       }
       if (fx) fx.hint = null;
       shareOpen = false;
-      return api.startLevel(index, layoutRng);
+      return api.startLevel(index, layoutRng, null, difficulty);
     }
 
     // A Rush house n (0 is the first). Rush houses are random, not seeded. Their
@@ -955,7 +1119,7 @@
 
     // The config of the house being played: a level from LEVELS, or a Rush house.
     function cfgOf(s) {
-      return s.rush ? api.rushHouse(s.levelIndex) : LEVELS[s.levelIndex];
+      return s.rush ? api.rushHouse(s.levelIndex) : api.levelConfig(s.levelIndex, s.difficulty);
     }
 
     // Today's house, from the start screen of level 1.
@@ -982,18 +1146,46 @@
     function leaveRush() {
       rushRun = null;
       runMode.daily = false;
-      run = api.newRun(store);
+      run = api.newRun(store, difficulty);
       stars = [];
       state = newLevel(0);
     }
-    state = newLevel(0);
 
     // Storage can be missing or blocked (some private modes): the game still works without it.
     var store = null;
     try { store = window.localStorage; } catch (e) { store = null; }
-    var run = api.newRun(store);
+    // The difficulty and the look are read before the first level is built.
+    var difficulty = api.readDifficulty(store);
+    var run = api.newRun(store, difficulty);
     var badgeIds = api.readBadges(store);    // cached, so the start screen does not read storage every frame
     var rushBest = api.readRushBest(store);
+    state = newLevel(0);
+
+    // The look: colours for the page, the canvas and the house. Saved when the player picks it.
+    var look = api.readLook(store);
+    var theme = LOOK_THEMES[look];
+    function applyLook(name, save) {
+      look = name;
+      theme = LOOK_THEMES[look];
+      document.documentElement.setAttribute('data-look', look);
+      if (save) api.writeLook(store, look);
+      markChoices();
+    }
+    applyLook(look, false);
+
+    // The start screen (level 1 before it starts, not Rush): the only place to change the look and difficulty.
+    function onStartScreen() {
+      return state.status === 'study' && state.levelIndex === 0 && !state.rush;
+    }
+
+    function setDifficulty(name) {
+      if (!onStartScreen() || helpOpen) return;
+      difficulty = api.difficultyOf(name);
+      api.writeDifficulty(store, difficulty);
+      run = api.newRun(store, difficulty);   // the start screen has no points yet, so this is a fresh run
+      state = newLevel(0);                  // the first level is rebuilt for the new difficulty
+      markChoices();
+    }
 
     function makeAudioContext() {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -1043,6 +1235,37 @@
       return 'Badges (' + badgeIds.length + ' of ' + api.BADGES.length + '): ' + names.join(', ') + '.';
     }
 
+    // Today's house streak, as a sentence. count is the number of days in a row.
+    function streakText(count) {
+      if (count <= 0) return "Today's house streak: none yet. Win all five levels of Today's house to start one.";
+      return "Today's house streak: " + count + (count === 1 ? ' day' : ' days in a row') + '.';
+    }
+
+    function streakSummary() {
+      var s = api.currentStreak(store, api.dayKey(new Date()));
+      if (s.count > 0) return streakText(s.count);
+      if (s.ended) return "Today's house streak was reset after a missed day. Win all five levels of Today's house to start a new one.";
+      return streakText(0);
+    }
+
+    // The line under the difficulty buttons: the chosen difficulty and its own best score.
+    function difficultySummary() {
+      return 'Difficulty: ' + api.DIFFICULTIES[difficulty].name + '. Best score on ' +
+        api.DIFFICULTIES[difficulty].name + ': ' + api.readHighScore(store, difficulty) + '.';
+    }
+
+    // Shows which look and difficulty are picked (aria-pressed for the buttons).
+    function markChoices() {
+      var looks = document.querySelectorAll('[data-look]');
+      for (var i = 0; i < looks.length; i++) {
+        looks[i].setAttribute('aria-pressed', looks[i].getAttribute('data-look') === look ? 'true' : 'false');
+      }
+      var levels = document.querySelectorAll('[data-difficulty]');
+      for (var j = 0; j < levels.length; j++) {
+        levels[j].setAttribute('aria-pressed', levels[j].getAttribute('data-difficulty') === difficulty ? 'true' : 'false');
+      }
+    }
+
     // The text for the Share button: a level, all five levels, or a Rush run.
     function shareLineNow() {
       var day = api.dayKey(new Date());
@@ -1087,7 +1310,7 @@
       } else if (state.status === 'won') {
         if (state.isLast) {
           stars = [];
-          run = api.newRun(store); // a new game starts from level 1 with no points
+          run = api.newRun(store, difficulty); // a new game starts from level 1 with no points
           runMode.daily = false;   // the next game is the random one; today's house is on the start screen
         }
         state = newLevel(state.isLast ? 0 : state.levelIndex + 1);
@@ -1228,6 +1451,19 @@
       el.rushExit.blur();
       if (!helpOpen) leaveRush();
     });
+    // The look and difficulty buttons on the start screen. Each one is saved when picked.
+    document.querySelectorAll('[data-look]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        btn.blur();
+        if (!helpOpen && onStartScreen()) applyLook(btn.getAttribute('data-look'), true);
+      });
+    });
+    document.querySelectorAll('[data-difficulty]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        btn.blur();
+        setDifficulty(btn.getAttribute('data-difficulty'));
+      });
+    });
 
     // Copies the share line. Without clipboard access (or if it is refused) a box shows the text.
     el.shareBtn.addEventListener('click', function () {
@@ -1264,7 +1500,8 @@
 
     function refreshHud() {
       var cfg = cfgOf(state);
-      var label = state.rush ? cfg.name + ' (Rush, endless)' : cfg.name + ' of ' + LEVELS.length;
+      var label = state.rush ? cfg.name + ' (Rush, endless)'
+        : cfg.name + ' of ' + LEVELS.length + ' (' + api.DIFFICULTIES[state.difficulty].name + ')';
       setText(el.level, label + (state.status === 'study' ? ' - look at the plan' : ''));
       setText(el.clock, state.tutorialStep > 0 ? 'Clock paused while you learn' : 'Time left: ' + Math.ceil(state.timeLeft) + ' s');
       setText(el.toDo, 'To deliver: ' + list(state.remaining));
@@ -1336,8 +1573,12 @@
       el.dailyBtn.hidden = !startScreen;
       el.rushBtn.hidden = !startScreen;
       el.badgeLine.hidden = !startScreen;
+      el.streakLine.hidden = !startScreen;
+      el.options.hidden = !startScreen;
       if (startScreen) {
         setText(el.badgeLine, badgeSummary());
+        setText(el.streakLine, streakSummary());
+        setText(el.difficultyLine, difficultySummary());
         setText(el.rushBtn, 'Rush mode: endless, one lost house ends it. Best: ' + rushBest);
       }
       el.rushExit.hidden = !(state.rush && state.status === 'lost');
@@ -1379,8 +1620,10 @@
         var scoreLine = ' Score: ' + run.total + '.' + (run.newBest ? ' New high score!' : ' High score: ' + run.best + '.');
         if (state.isLast) {
           title = 'All ' + LEVELS.length + ' levels done!';
+          var dailyLine = runMode.daily
+            ? ' ' + streakText(api.currentStreak(store, api.dayKey(new Date())).count) : '';
           text = 'Ghost Courier complete. Total stars: ' + totalStars() + ' of ' + (LEVELS.length * 3) + '.' +
-            bonusLine + scoreLine;
+            bonusLine + scoreLine + dailyLine;
           btn = 'Play again';
         } else {
           title = cfg.name + ' complete!';
@@ -1548,13 +1791,13 @@
       var frontLocked = !!frontLock && !frontLock.keyHeld;
 
       // ceiling, side walls and floor, drawn in perspective
-      poly([[0, 0], [640, 0], [490, 50], [150, 50], [0, 30]], '#222841');
-      poly([[0, 30], [150, 50], [150, 300], [0, 372]], '#343c5c');
-      poly([[640, 30], [490, 50], [490, 300], [640, 372]], '#343c5c');
-      poly([[0, 372], [150, 300], [490, 300], [640, 372], [640, 400], [0, 400]], '#2b3245');
+      poly([[0, 0], [640, 0], [490, 50], [150, 50], [0, 30]], theme.ceiling);
+      poly([[0, 30], [150, 50], [150, 300], [0, 372]], theme.side);
+      poly([[640, 30], [490, 50], [490, 300], [640, 372]], theme.side);
+      poly([[0, 372], [150, 300], [490, 300], [640, 372], [640, 400], [0, 400]], theme.floor);
 
       // the wall you face, tinted with the colour of the room behind it
-      ctx.fillStyle = front >= 0 ? mix(roomColour(frontRoom), WALL, 0.35) : '#5a6378';
+      ctx.fillStyle = front >= 0 ? mix(roomColour(frontRoom), theme.wall, 0.35) : theme.blank;
       ctx.fillRect(150, 50, 340, 250);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1564,17 +1807,17 @@
         var since = now - fx.turnT;
         var glow = 0.55 + 0.45 * Math.sin(now / 420);
         if (since < 700) glow = Math.max(glow, 1 - since / 700);
-        ctx.fillStyle = '#05060a';
+        ctx.fillStyle = theme.door;
         roundRect(250, 120, 140, 180, 6);
         ctx.fill();
         ctx.save();
         ctx.shadowColor = frontLocked ? 'rgba(229,72,77,0.9)' : 'rgba(255,214,120,' + (0.35 + 0.6 * glow).toFixed(2) + ')';
         ctx.shadowBlur = 10 + 26 * glow;
-        ctx.strokeStyle = frontLocked ? BAD : '#c9a46a';
+        ctx.strokeStyle = frontLocked ? BAD : theme.frame;
         ctx.lineWidth = 6;
         ctx.strokeRect(250, 120, 140, 180);
         ctx.restore();
-        ctx.fillStyle = '#c9a46a';
+        ctx.fillStyle = theme.frame;
         ctx.beginPath();
         ctx.arc(372, 214, 4, 0, Math.PI * 2);
         ctx.fill();
@@ -1700,7 +1943,7 @@
     }
 
     function draw(now) {
-      ctx.fillStyle = '#141826';
+      ctx.fillStyle = theme.canvas;
       ctx.fillRect(0, 0, W, H);
       ctx.textBaseline = 'middle';
       var aria;
@@ -1804,6 +2047,8 @@
         } else if (state.status === 'won') {
           stars[state.levelIndex] = api.starsFor(state);
           api.recordWin(run, state, store);
+          // Today's house counts as a streak day only when all five levels are won.
+          if (runMode.daily && state.isLast) api.streakAfterWin(store, runMode.day);
           var fresh = api.awardBadges(store, state, runMode.daily);
           if (fresh.length) {
             badgeIds = api.readBadges(store);

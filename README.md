@@ -27,6 +27,46 @@ levels, and the order the rooms swap in, come from the date on your device (for
 example 2026-12-11). Tomorrow brings a new house. The normal random game is still
 there: start it with the usual button, and each game is different.
 
+## Today's house streak
+
+The start screen shows a streak for Today's house. It counts the days in a row on
+which you won Today's house, that is, all five of its levels. Each day you win
+it adds one to the streak. A day you miss starts the streak again at 1 the next
+time you win. The days are counted by the date on your device, and the streak is
+saved in this browser. It counts whatever difficulty you played on. Rush mode
+does not change it. Winning a level of Today's house without finishing all five
+does not count.
+
+## House look
+
+The start screen has three looks: **Day**, **Night** and **Cosy**. The look only
+changes the colours of the page, the canvas, the walls, doors, floors and
+frames. The rules, the layouts and the controls are the same in all three.
+**Night** is the default and matches the original colours. Your choice is saved
+in this browser.
+
+## Difficulty
+
+The start screen has three difficulties: **Easy**, **Normal** and **Hard**.
+Your choice is saved in this browser.
+
+- **Easy**: 30 per cent more time on the clock (level 1 has 117 s instead of 90 s),
+  and the rooms swap 30 per cent more slowly. On levels 1 and 2 the house has one
+  more address.
+- **Normal**: the standard game, as described in the table below.
+- **Hard**: 20 per cent less time on the clock, and the rooms swap 20 per cent
+  faster. On levels 1 and 2 the house has one address fewer.
+
+The time and the swap gap are scaled on all five levels by the same factor. The
+number of addresses is changed only on levels 1 and 2, so levels 3 to 5 keep their
+addresses. Today's house uses the same layouts for everyone; the difficulty only
+changes how many addresses are taken from the layout, and how long you have.
+
+Each difficulty keeps its own high score. Normal keeps the original high score
+key, so a score you already have is still the Normal one. Rush mode ignores the
+difficulty: it has its own endless rules and its own best score, as described
+below.
+
 ## Rush mode
 
 The start screen has a **Rush mode** button. Rush is an endless run through
@@ -115,8 +155,8 @@ list). The hint is not offered during the guided round of level 1.
   its points are not kept. Play again after the last level starts a new game
   from level 1.
 - The highest score is saved in this browser (in its local storage), so it is
-  still there the next time you open the game. Clearing the browser's site data
-  removes it.
+  still there the next time you open the game. There is one high score for each
+  difficulty. Clearing the browser's site data removes them.
 
 ## Sound
 
@@ -152,6 +192,9 @@ Level 5 is the hardest. It has two locked rooms, each with its own key, so you
 may have to fetch a key and come back. The parcel is fragile, the clock is
 shorter, and the rooms swap every 3 seconds.
 
+The table shows Normal. On Easy and Hard the time and the swap gap change as
+described in the Difficulty section, and the addresses change on levels 1 and 2.
+
 Winning a level takes you to the next one. Finish level 5 to complete the game.
 
 ## Controls
@@ -166,6 +209,7 @@ Winning a level takes you to the next one. Finish level 5 to complete the game.
 | Start, next level, or try again | Space or Enter | Tap the button under the game |
 | Start today's house (start screen) | (none) | "Today's house" button |
 | Start Rush mode (start screen) | (none) | "Rush mode" button |
+| Pick the look or difficulty (start screen) | (none) | "Day", "Night", "Cosy", "Easy", "Normal" or "Hard" buttons |
 | Copy the result line | (none) | "Share" button on the end screen |
 | Pause or resume | P | "Pause" button |
 | Hint (once per level, costs 5 s) | (none) | "Hint" button |
@@ -197,6 +241,13 @@ The score, high score, mute setting and sound rules are exported the same way
 (`levelScore`, `readHighScore`, `saveHighScore`, `readMuted`, `writeMuted`,
 `createSound`). The sound engine takes a context factory, so a test can check that
 nothing plays before the first tap without a real audio device.
+
+The look, difficulty and streak rules are exported too: `LOOK_NAMES`, `readLook`,
+`writeLook`, `DIFFICULTIES`, `difficultyOf`, `highScoreKey`, `levelConfig`
+(the time, swap gap and addresses of a level for a difficulty),
+`readDifficulty`, `writeDifficulty`, `readStreak`, `streakAfterWin`,
+`currentStreak` and `previousDayKey`. `startLevel` takes the difficulty as its
+fourth argument.
 
 The badge, Rush and Share rules are exported too: `BADGES`, `readBadges`,
 `badgesEarned`, `awardBadges` (these take a storage object, so a test can pass a

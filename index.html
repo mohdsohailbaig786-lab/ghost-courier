@@ -39,6 +39,7 @@
       <p id="overlay-text" aria-live="polite"></p>
       <p id="overlay-stars" class="stars" hidden></p>
       <p id="badge-line" class="badge-line" hidden></p>
+      <p id="streak-line" class="badge-line" hidden></p>
       <button id="overlay-btn" type="button">Start now</button>
       <button id="share-btn" class="share" type="button" hidden>Share</button>
       <div id="share-box" class="share-box" hidden>
@@ -47,6 +48,21 @@
       </div>
       <button id="daily-btn" class="daily" type="button" hidden>Today's house</button>
       <button id="rush-btn" class="daily" type="button" hidden>Rush mode</button>
+      <div id="options" class="options" hidden>
+        <div class="opt-row" role="group" aria-label="House look">
+          <span>House look</span>
+          <button type="button" data-look="day" aria-pressed="false">Day</button>
+          <button type="button" data-look="night" aria-pressed="true">Night</button>
+          <button type="button" data-look="cosy" aria-pressed="false">Cosy</button>
+        </div>
+        <div class="opt-row" role="group" aria-label="Difficulty">
+          <span>Difficulty</span>
+          <button type="button" data-difficulty="easy" aria-pressed="false">Easy</button>
+          <button type="button" data-difficulty="normal" aria-pressed="true">Normal</button>
+          <button type="button" data-difficulty="hard" aria-pressed="false">Hard</button>
+        </div>
+        <p id="difficulty-line" class="badge-line"></p>
+      </div>
       <button id="rush-exit" class="daily" type="button" hidden>Back to the levels</button>
     </section>
     <p id="announce" class="sr-only" aria-live="polite"></p>
@@ -78,6 +94,13 @@
         <li>Pause with the Pause button or the P key. The clock stops and the rooms stop swapping until you resume.</li>
         <li>Hint: once per level, the Hint button shows the room and the door to head to next. It costs 5 seconds of the clock.</li>
         <li>Today's house: from the start screen, play the same house layouts as everyone else today. The random game is still there.</li>
+        <li>Look: on the start screen, pick Day, Night or Cosy. It changes only the colours of the house, not the rules.
+          Night is the standard look and the default. Your pick is saved in this browser.</li>
+        <li>Difficulty: on the start screen, pick Easy, Normal or Hard. Easy gives 30 per cent more time on the clock and slower room swaps,
+          and one more address on levels 1 and 2. Hard gives 20 per cent less time, faster swaps, and one address fewer on levels 1 and 2.
+          Levels 3 to 5 keep their addresses. Each difficulty keeps its own high score. Rush mode is not changed.</li>
+        <li>Today's house streak: win all five levels of Today's house on the same day to count a day. Each day in a row adds one.
+          Miss a day and the streak starts again. The streak shows on the start screen.</li>
         <li>Rush mode: from the start screen, an endless run. Each house has more addresses, less time and faster swaps.
           The first house you lose ends the run. Your best Rush score is saved in this browser.</li>
         <li>Badges: five badges are saved in this browser, each earned once. First delivery, Clean hands (a level with no wrong drops),

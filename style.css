@@ -87,6 +87,49 @@ canvas {
   cursor: pointer;
 }
 
+/* The start-screen choices: look and difficulty. The picked one is gold. */
+.options {
+  margin-top: 8px;
+}
+
+.opt-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.opt-row > span {
+  grid-column: 1 / -1;
+  font-size: 0.95rem;
+  color: #c9d1e3;
+}
+
+.opt-row button {
+  padding: 0 8px;
+  background: #2a3350;
+  color: #e8ecf6;
+  font-weight: 500;
+}
+
+.opt-row button[aria-pressed="true"] {
+  background: #c9a46a;
+  color: #1a1408;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px #ffd166;
+}
+
+/* The page colour follows the look. Night is the base colour above. */
+html[data-look="day"],
+html[data-look="day"] body {
+  background: #17263a;
+}
+
+html[data-look="cosy"],
+html[data-look="cosy"] body {
+  background: #1d1410;
+}
+
 .overlay-title {
   font-size: 1.2rem;
   font-weight: 700;
